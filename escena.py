@@ -191,20 +191,14 @@ def belt(T):
         o.location=(x,y,z);o.rotation_euler=(rx,0,rz)
     people(T);return Vector(hero.location)
 FPS=24;CUT=[0,3.0,5.6,8.3,13.5,17.6,28.5,39.3,50.0]
-MODO={'cache':False,'suelta':False};_k=[None]
+MODO={'luces':False}
 def show(k):
-    if MODO['suelta']:
-        if _k[0]==k:return
-        for L,n in((NAVE,0),(AT,1),(GS,2)):
-            for o in L:
-                o.hide_render=False;dentro=o.name in C.objects
-                if n==k and not dentro:C.objects.link(o)
-                if n!=k and dentro:C.objects.unlink(o)
-        _k[0]=k;return
-    if MODO['cache']and _k[0]==k:return
-    _k[0]=k
     for L,n in((NAVE,0),(AT,1),(GS,2)):
         for o in L:o.hide_render=n!=k
+    if MODO['luces']:
+        for n,q in LUZ.items():
+            for o in C.objects:
+                if o.type=='LIGHT'and o.data.name in q:o.hide_render=n!=k
 def upd(f):
     t=f/FPS;n=max(i for i in range(8)if t>=CUT[i]);u=t-CUT[n];d=CUT[n+1]-CUT[n];p=u/d
     show({5:1,6:2}.get(n,0));bg.inputs[1].default_value={5:.35,6:.22}.get(n,.55)
@@ -231,7 +225,7 @@ def upd(f):
                 q=ease((fall-.5*r/39)/.45)if r<39 else 0;z=.38+(.55 if r<39 else 0)*(1-q)
                 if r>=39 or q>.5:m=off
             if fall>.6 and r==0:m=one;z=.93+.25*ease((fall-.6)/.6)
-            if not(MODO['cache']or MODO['suelta'])or o.material_slots[0].material!=m:o.material_slots[0].material=m
+            if o.material_slots[0].material!=m:o.material_slots[0].material=m
             o.location.z=z
         z=ease(p);look((GX+1.5-3*z,-19+1.5*z,15.5-1.2*z),(GX,-.6,0),36,11)
     if n==7:h=belt(u+2);q=ease((u-1)/7);look(h+Vector((2.0+3.2*q,-3.4-3.6*q,1.0+2.9*q)),h+Vector((-.4*q,.6*q,.1+.7*q)),36-6*q,2)
@@ -240,16 +234,31 @@ S.render.engine='BLENDER_EEVEE';ee=S.eevee;ee.taa_render_samples=int(os.environ.
 S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;S.render.image_settings.file_format='JPEG';S.render.image_settings.quality=95
 total=int(CUT[-1]*FPS);fr=[int(x)for x in A[3].split(',')]if len(A)>3 else range(K0,total,KN)
 os.makedirs(out,exist_ok=True);print('OBJ',len(C.objects),'FR',len(fr),round(time.time()-t0,1),flush=True)
+LUZ={0:['a','a.001','a.002','rl'],1:['a.003','a.004','a.005'],2:['a.006','a.007']}
+def sombras(q):
+    lu=[o for o in C.objects if o.type=='LIGHT'];MODO['luces']='luces'in q
+    for o in lu:o.hide_render=False;o.data.shadow_maximum_resolution=.01 if 'limite'in q else .001
+    for m in D.materials:m.use_transparent_shadow='opaca'not in q
+    S.world.use_sun_shadow='sol'not in q;ee.shadow_step_count=3 if 'pasos'in q else 6
+    ee.taa_render_samples=8 if 'm8'in q else 16;ee.ray_tracing_options.resolution_scale='4'if 'm8'in q else '2';ee.shadow_resolution_scale=.5 if 'media'in q else 1
+if os.environ.get('SOMBRAS'):sombras(os.environ['SOMBRAS'].split('+'))
+# PERFIL="base,luces,luces+opaca": mide cada variante y guarda las imagenes
 if os.environ.get('PERFIL'):
-    def base():
-        ee.taa_render_samples=16;ee.use_shadows=True;S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;c.dof.use_dof=True;ee.light_threshold=.01;S.render.use_compositing=S.render.use_sequencer=True
-    V_=[('base',{},lambda:None,True),('singuardar',{},lambda:None,False),('cache',{'cache':True},lambda:None,True),('suelta',{'suelta':True},lambda:None,True),('minimo',{'suelta':True},lambda:(setattr(ee,'taa_render_samples',1),setattr(S.render,'resolution_percentage',10)),True),('sinsombras',{'suelta':True},lambda:setattr(ee,'use_shadows',False),True),('sindesenfoque',{'suelta':True},lambda:setattr(c.dof,'use_dof',False),True),('sinpersistir',{'suelta':True},lambda:setattr(S.render,'use_persistent_data',False),True),('sinpost',{'suelta':True},lambda:setattr(S.render,'use_compositing',False)or setattr(S.render,'use_sequencer',False),True)]
-    for nm,mo,fn,w in V_:
-        if MODO['suelta']and not mo.get('suelta'):[C.objects.link(o)for L in(NAVE,AT,GS)for o in L if o.name not in C.objects]
-        MODO.update(cache=False,suelta=False);MODO.update(mo);_k[0]=None;base();fn()
+    for nm in os.environ['PERFIL'].split(','):
+        sombras(nm.split('+'));upd(fr[0]);S.render.filepath=H+out+'/x.jpg';bpy.ops.render.render(write_still=True)
         for f in fr:
-            t1=time.time();upd(f);bpy.context.view_layer.update();t2=time.time();S.render.filepath=H+out+'/%s_%05d.jpg'%(nm,f);bpy.ops.render.render(write_still=w);t3=time.time();print('P',nm,f,round(t2-t1,3),round(t3-t2,3),flush=True)
+            upd(f);S.render.filepath=H+out+'/%s_%05d.jpg'%(nm,f);t1=time.time();bpy.ops.render.render(write_still=True);print('P',nm,f,round(time.time()-t1,3),flush=True)
     sys.exit(0)
+# VIDEO="inicio:fin": entrega ese tramo seguido como un solo MP4
+if os.environ.get('VIDEO'):
+    a,b=map(int,os.environ['VIDEO'].split(':'));I=S.render.image_settings;I.media_type='VIDEO';I.file_format='FFMPEG'
+    F=S.render.ffmpeg;F.format='MPEG4';F.codec='H264';F.constant_rate_factor='PERC_LOSSLESS';F.ffmpeg_preset='GOOD';F.gopsize=24;F.audio_codec='NONE'
+    S.render.fps=FPS;S.frame_start=a;S.frame_end=b-1;S.render.use_file_extension=False;S.render.filepath=H+out+'/%05d.mp4'%a
+    tv=[time.time()]
+    def pre(sc,*_):upd(sc.frame_current)
+    def post(sc,*_):print('T',sc.frame_current,round(time.time()-tv[0],2),flush=True);tv[0]=time.time()
+    bpy.app.handlers.frame_change_pre.append(pre);bpy.app.handlers.render_post.append(post)
+    bpy.ops.render.render(animation=True);sys.exit(0)
 # comparativa de ajustes: CFG="nombre:muestras:rayos:escala_rayos:sombras:porcentaje,..."
 if os.environ.get('CFG'):
     for q in os.environ['CFG'].split(','):

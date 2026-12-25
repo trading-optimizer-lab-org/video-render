@@ -11,7 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fr: ['100,101,102,440,441,442', '650,651,652,900,901,902']
+        q:
+          - {fr: '101,441,651,901', p: 'base,luces,opaca,sol,limite,pasos,base'}
+          - {fr: '101,441,651,901', p: 'luces+opaca,luces+opaca+limite,luces+opaca+limite+pasos,luces+opaca+limite+m8,luces+opaca+m8+media,luces+opaca+limite+m8+media'}
+          - {v: '430:460', s: 'nada'}
+          - {v: '430:460', s: 'luces+opaca+limite+m8'}
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender
@@ -22,8 +26,12 @@ jobs:
           hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
       - name: Perfil
         env:
-          PERFIL: '1'
-          FR: ${{ matrix.fr }}
+          PERFIL: ${{ matrix.q.p }}
+          FR: ${{ matrix.q.fr }}
+          VIDEO: ${{ matrix.q.v }}
+          SOMBRAS: ${{ matrix.q.s }}
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out 0 1 $FR 2>&1 | grep -E '^(P |OBJ)|rror|line '
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out 0 1 $FR 2>&1 | grep -E '^(P |T |OBJ)|rror|line '
+      - uses: actions/upload-artifact@v4
+        with: {name: 'p-${{ strategy.job-index }}', path: out, retention-days: 3, compression-level: 0}

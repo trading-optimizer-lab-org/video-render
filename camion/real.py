@@ -100,7 +100,7 @@ def arboles():
         pon([a],b_)
         for x in b_.materials:
             if x and('Lea'in x.name or'leaf'in x.name.lower()):
-                t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=.72;h.inputs['Value'].default_value=.72;o_=ent(t,I['Base Color'])
+                t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=1.0 if b_==H[1]else .78;h.inputs['Value'].default_value=.62 if b_==H[1]else .8;o_=ent(t,I['Base Color'])
                 if hasattr(o_,'is_output'):t.links.new(o_,h.inputs['Color']);pega(t,h.outputs[0],I['Base Color'])
                 I['Roughness'].default_value=.6
 prueba('arboles',arboles)
@@ -108,10 +108,19 @@ def coches():
     H=[carga(PH+'/%s.glb'%n,RZ)for n in('executive-sedan','luxury-suv','hot-hatchback','sport-sedan')]
     for i,a in enumerate(mundo.CM):pon([a],H[[0,1,2,1,3][i]])
 prueba('coches',coches)
+def emergencias():
+    X='../extra/';f_=carga(PH+'/'+X+'fire-engine.glb',RZ);mundo.FE.data=f_;planos.pc.data=carga(PH+'/'+X+'police-suv.glb',RZ)
+    for y in f_.materials:
+        if y and'Glass'not in y.name:mugre(y,.3,fijo=True)
+    k=carga(PH+'/'+X+'bulldozer.glb',RZ,alto=4.4)
+    for o in list(COL['COMPAC'].objects):
+        if o.type=='MESH':o.scale=(0,0,0)
+    o=D.objects.new('bull',k);COL['COMPAC'].objects.link(o);o.parent=mundo.CMP
+prueba('emergencias',emergencias)
 # ---------- camion: cabina, chasis y ruedas del modelo; caja y mecanismo nuestros
 def camion_():
     me=carga(PH+'/truck.glb',Matrix.Translation((3.5,0,0))@RZ,quita=lambda n:not(n.startswith('Body')or n.startswith('Steering')))
-    for n_,cortes in(('cabina',[((6.16,0,0),(1,0,0))]),('chasis',[((6.16,0,0),(-1,0,0)),((-.4,0,0),(1,0,0)),((0,0,1.1),(0,0,-1))])):
+    for n_,cortes in(('morro',[((6.16,0,0),(1,0,0))]),('chasis',[((6.16,0,0),(-1,0,0)),((-.4,0,0),(1,0,0)),((0,0,1.1),(0,0,-1))])):
         t=bmesh.new();t.from_mesh(me)
         for co,no in cortes:bmesh.ops.bisect_plane(t,geom=t.verts[:]+t.edges[:]+t.faces[:],plane_co=co,plane_no=no,clear_inner=True)
         x=me.copy();t.to_mesh(x);t.free();o=D.objects.new(n_,x);coll('T').objects.link(o);o.parent=T.root
@@ -153,15 +162,18 @@ def camion_():
     t.obj('det2','T',T.tail)
     base(paint)[1]['Coat Weight'].default_value=.25
 def rotulo(txt,h,m,co,padre,loc,rot,al='CENTER'):
-    cu=D.curves.new('r','FONT');cu.body=txt;cu.size=h;cu.align_x=al;cu.materials.append(m);o=D.objects.new('r',cu);coll(co).objects.link(o);o.parent=padre;o.location=loc;o.rotation_euler=rot
+    cu=D.curves.new('r','FONT');cu.body=txt;cu.size=h;cu.align_x=al;cu.extrude=.0015;cu.offset=h*.012;x=D.objects.new('x',cu);S.collection.objects.link(x);bpy.context.view_layer.update()
+    me=D.meshes.new_from_object(x.evaluated_get(bpy.context.evaluated_depsgraph_get()));D.objects.remove(x);me.materials.clear();me.materials.append(m)
+    o=D.objects.new('r',me);coll(co).objects.link(o);o.parent=padre;o.location=loc;o.rotation_euler=rot
 def rotulos_():
     w=mat('vinilo',(.78,.78,.74),.4);n=mat('vinilon',(.02,.02,.02),.45)
-    for co,y,g_ in(('T_near',-1.238,0),('T',1.212,pi)):
+    for co,y,g_ in(('T_near',-1.236,0),('T',1.212,pi)):
         rotulo('LAKEFIELD',.52,w,co,T.root,(3.05,y,2.62),(pi/2,0,g_));rotulo('WASTE & RECYCLING',.235,w,co,T.root,(3.05,y,2.26),(pi/2,0,g_));rotulo('T-417',.2,w,co,T.root,(5.45 if not g_ else .7,y,3.02),(pi/2,0,g_))
     e=math.atan2(.52,.72)
     rotulo('KEEP CLEAR',.17,w,'T',T.tail,(-1.468,0,-.32),(pi/2-e,0,-pi/2));rotulo('STOPS FREQUENTLY',.1,w,'T',T.tail,(-1.56,0,-.45),(pi/2-e,0,-pi/2))
     rotulo('WARNING',.07,n,'T_near',T.tail,(-1.02,-1.206,-1.62),(pi/2,0,0))
 prueba('camion',camion_);prueba('rotulos',rotulos_)
+for n_,e_,r_ in(('lampr',.12,.12),('lampo',.35,.15),('lampw',.5,.15)):base(m_[n_])[1]['Emission Strength'].default_value=e_;base(m_[n_])[1]['Roughness'].default_value=r_;base(m_[n_])[1]['Coat Weight'].default_value=1
 base(paint)[1]['Base Color'].default_value
 for n_,c_n in(('paint',(.018,.125,.145)),('paint2',(.012,.085,.10)),('yel',(.62,.33,.02)),('cut',(.75,.13,.01)),('red',(.42,.02,.015)),('wht',(.62,.62,.59))):
     for l_ in list(base(m_[n_])[1]['Base Color'].links):m_[n_].node_tree.links.remove(l_)
@@ -203,7 +215,7 @@ def pila():
     M=mat('etiq',(1,1,1),.32);u,I=base(M);x=u.nodes.new('ShaderNodeTexImage');x.image=D.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'etiqueta.jpg'));u.links.new(x.outputs[0],I['Base Color']);I['Coat Weight'].default_value=.5;I['Coat Roughness'].default_value=.12
     nz=u.nodes.new('ShaderNodeTexNoise');nz.inputs['Scale'].default_value=9;bp=u.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.10;bp.inputs['Distance'].default_value=.01;u.links.new(nz.outputs[0],bp.inputs['Height']);u.links.new(bp.outputs[0],I['Normal'])
     c_=B();c_.cyl(.25,.02,(0,0,.405),steel,seg=64).cyl(.12,.05,(0,0,.425),steel,seg=48,r2=.105).cyl(.25,.02,(0,0,-.445),steel,seg=64).cyl(.17,.012,(0,0,.417),blk,seg=48)
-    k=c_.mesh('tapas');c2=B();c2._add(t,M,Matrix());b_=c2.bm;b_.from_mesh(k);nm=len(c2.m)
+    k=c_.mesh('tapas');c2=B();c2._add(t,M,Matrix(),True);b_=c2.bm;b_.from_mesh(k);nm=len(c2.m)
     me=D.meshes.new('pila');b_.to_mesh(me);me.materials.append(M)
     # las caras de las tapas llegan con indices propios: se corren un puesto
     tot=len(me.polygons);kk=len(k.polygons)
@@ -221,7 +233,7 @@ prueba('capas',capas)
 # suelo del taller: cerca hormigon con sombras, lejos la propia foto proyectada
 def taller():
     M=m_['floor'];u=M.node_tree;b_=next(x for x in u.nodes if x.type=='BSDF_PRINCIPLED');N=u.nodes.new;L=u.links.new;P=N('ShaderNodeNewGeometry').outputs['Position'];v=N('ShaderNodeVectorMath');v.operation='SUBTRACT';v.inputs[1].default_value=(0,0,1.55);L(P,v.inputs[0]);w=N('ShaderNodeMapping');w.inputs['Rotation'].default_value=(0,0,.6);L(v.outputs[0],w.inputs[0]);x=N('ShaderNodeTexEnvironment');x.image=D.images.load(AR[0]+'/autoshop4k.hdr',check_existing=True);L(w.outputs[0],x.inputs[0]);e=N('ShaderNodeEmission');e.inputs[1].default_value=HD['studio'][1];L(x.outputs[0],e.inputs[0])
-    l=N('ShaderNodeVectorMath');l.operation='LENGTH';L(P,l.inputs[0]);r=N('ShaderNodeMapRange');r.interpolation_type='SMOOTHSTEP';r.inputs[1].default_value=5;r.inputs[2].default_value=13;L(l.outputs['Value'],r.inputs[0]);m=N('ShaderNodeMixShader');L(r.outputs[0],m.inputs[0]);L(b_.outputs[0],m.inputs[1]);L(e.outputs[0],m.inputs[2]);L(m.outputs[0],next(x for x in u.nodes if x.type=='OUTPUT_MATERIAL').inputs[0])
+    l=N('ShaderNodeVectorMath');l.operation='LENGTH';L(P,l.inputs[0]);r=N('ShaderNodeMapRange');r.interpolation_type='SMOOTHSTEP';r.inputs[1].default_value=4.5;r.inputs[2].default_value=9.5;L(l.outputs['Value'],r.inputs[0]);e=N('ShaderNodeBsdfTransparent');M.surface_render_method='BLENDED';m=N('ShaderNodeMixShader');L(r.outputs[0],m.inputs[0]);L(b_.outputs[0],m.inputs[1]);L(e.outputs[0],m.inputs[2]);L(m.outputs[0],next(x for x in u.nodes if x.type=='OUTPUT_MATERIAL').inputs[0])
 # ---------- personas con esqueleto
 GENTE={}
 def gente():
@@ -229,17 +241,20 @@ def gente():
     F={c.name.split('.')[0]:c for c in b_.collections}
     def tinta(o,c_n,banda=None,casco=False):
         for i,m in enumerate(o.data.materials):
-            M=m.copy();o.material_slots[i].link='OBJECT';o.material_slots[i].material=M;u,I=base(M);h=u.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=0;h.inputs['Value'].default_value=1.5;s_=ent(u,I['Base Color'])
+            M=m.copy();o.material_slots[i].link='OBJECT';o.material_slots[i].material=M;u,I=base(M);h=u.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=0;h.inputs['Value'].default_value=1.05;s_=ent(u,I['Base Color'])
             if not hasattr(s_,'is_output'):continue
             u.links.new(s_,h.inputs['Color']);f=mezcla(u,1,h.outputs[0],c_n,'MULTIPLY')
             if banda:
                 g_=u.nodes.new('ShaderNodeSeparateXYZ');u.links.new(u.nodes.new('ShaderNodeTexCoord').outputs['Generated'],g_.inputs[0]);r=u.nodes.new('ShaderNodeValToRGB');r.color_ramp.interpolation='CONSTANT';E=r.color_ramp.elements;E[0].color=(0,0,0,1);E[1].position=banda[0];E[1].color=(1,1,1,1)
                 for z,k in((banda[0]+.035,0),(banda[1],1),(banda[1]+.035,0),(.10,1),(.13,0)):q_=E.new(z);q_.color=(k,k,k,1)
                 u.links.new(g_.outputs[2],r.inputs[0]);f=mezcla(u,r.outputs[0],f,(.75,.76,.74))
-            pega(u,f,I['Base Color']);I['Roughness'].default_value=.8
+            pega(u,f,I['Base Color']);I['Roughness'].default_value=.88
+            wn=u.nodes.new('ShaderNodeTexNoise');wn.inputs['Scale'].default_value=7;wn.inputs['Detail'].default_value=5;wn.inputs['Distortion'].default_value=1.2;bm_=u.nodes.new('ShaderNodeBump');bm_.inputs['Strength'].default_value=.55;bm_.inputs['Distance'].default_value=.03;u.links.new(u.nodes.new('ShaderNodeTexCoord').outputs['Object'],wn.inputs['Vector']);u.links.new(wn.outputs[0],bm_.inputs['Height'])
+            if I['Normal'].links:u.links.new(I['Normal'].links[0].from_socket,bm_.inputs['Normal'])
+            pega(u,bm_.outputs[0],I['Normal']);d_=mezcla(u,wn.outputs[0],(.55,.5,.46),(1.1,1.1,1.1));pega(u,mezcla(u,1,ent(u,I['Base Color']),d_,'MULTIPLY'),I['Base Color'])
     cas=B();cas.sph(.135,(0,0,0),yel,(1,1.18,.82),4).cyl(.19,.014,(0,-.01,-.02),yel,seg=40,r2=.18).box((.02,.30,.02),(0,0,.105),yel,.008,seg=3);cas=cas.mesh('casco')
     for p_ in cas.polygons:p_.use_smooth=True
-    gor=B();gor.sph(.118,(0,0,0),navy,(1,1.12,.72),4).box((.15,.11,.012),(0,-.155,-.008),navy,.005);gor=gor.mesh('gorra')
+    gor=B();gor.sph(.1,(0,0,0),navy,(.98,1.18,.80),4).box((.15,.10,.008),(0,-.145,.004),navy,.003,(.18,0,0)).sph(.009,(0,0,.082),navy,(1,1,.6),2);gor=gor.mesh('gorra')
     def viste(P,tipo,co,color,banda,tocado):
         r=P[0]
         for h_ in[x for x in r.children_recursive]:h_.hide_render=True;h_.scale=(0,0,0)
@@ -250,14 +265,14 @@ def gente():
             for z in n.modifiers:
                 if z.type=='ARMATURE':z.object=mp_[A]
             if 'suit'in o.name:tinta(n,color,banda)
-            if tocado and'short'in o.name:n.hide_render=True
+            if tocado=='casco'and'short'in o.name:n.hide_render=True
         a_=mp_[A];a_.parent=r;a_.matrix_parent_inverse=Matrix();a_.location=(0,0,0);a_.rotation_euler=(0,0,pi);a_.rotation_mode='XYZ'
         if tocado:
             h_=D.objects.new('toc',cas if tocado=='casco'else gor);coll(co).objects.link(h_);h_.parent=a_;h_.parent_type='BONE';h_.parent_bone='head';bo=A.data.bones['head'];h_.matrix_parent_inverse=(A.matrix_basis.to_3x3().to_4x4()*0+Matrix.Identity(4))if False else Matrix()
-            W=Matrix.Translation(V((0,bo.head_local.y-.012,bo.head_local.z+.175)));h_.matrix_basis=(bo.matrix_local@Matrix.Translation((0,bo.length,0))).inverted()@W
+            W=Matrix.Translation(V((0,bo.head_local.y-.012,bo.head_local.z+(.175 if tocado=='casco'else .150))));h_.matrix_basis=(bo.matrix_local@Matrix.Translation((0,bo.length,0))).inverted()@W
         GENTE[r.name]=a_
-    hv=(.95,.30,.03)
-    viste(WK[0],'obrero','OBRERO',hv,(.70,.84),'gorra');viste(WK2,'obrero','OBRERO2',(.62,.85,.06),(.70,.84),'gorra');viste(MC,'cartero','CARTERO',(.32,.45,.62),None,'gorra')
+    hv=(.80,.19,.015)
+    viste(WK[0],'obrero','OBRERO',hv,(.70,.84),'gorra');viste(WK2,'obrero','OBRERO2',(.50,.72,.04),(.70,.84),'gorra');viste(MC,'cartero','CARTERO',(.32,.45,.62),None,'gorra')
     for P in FF:viste(P,'bombero','EMER',(.42,.34,.20),(.55,.72),'casco')
     for P in PO:viste(P,'cartero','EMER',(.05,.07,.14),None,'gorra')
 def gira(a_,n,R_):
@@ -283,7 +298,7 @@ def cesped():
     for x in me:
         o=D.objects.new('mata',x);c.objects.link(o);o.scale=(1.1,1.1,.55)
     b=bmesh.new()
-    for y0,y1 in((7.55,8.95),(4.75,5.7),(-8.9,-7.55),(-5.7,-4.75)):b.faces.new([b.verts.new(v)for v in((-45,y0,-.03),(45,y0,-.03),(45,y1,-.03),(-45,y1,-.03))])
+    for y0,y1 in((7.55,9.6),(4.75,5.7),(-12,-7.55),(-5.7,-4.75)):b.faces.new([b.verts.new(v)for v in((-38,y0,-.03),(45,y0,-.03),(45,y1,-.03),(-45,y1,-.03))])
     p=D.meshes.new('verde');b.to_mesh(p);b.free();o=D.objects.new('verde',p);coll('CALLE').objects.link(o);p.materials.append(m_['grass'])
     g=D.node_groups.new('g','GeometryNodeTree');g.interface.new_socket('G',in_out='INPUT',socket_type='NodeSocketGeometry');g.interface.new_socket('G',in_out='OUTPUT',socket_type='NodeSocketGeometry')
     N=g.nodes.new;L=g.links.new;i=N('NodeGroupInput');u=N('NodeGroupOutput');d=N('GeometryNodeDistributePointsOnFaces');d.inputs['Density'].default_value=26;n=N('GeometryNodeInstanceOnPoints');ci=N('GeometryNodeCollectionInfo');ci.inputs[0].default_value=c;ci.inputs['Separate Children'].default_value=True;ci.inputs['Reset Children'].default_value=False;n.inputs['Pick Instance'].default_value=True
@@ -341,7 +356,7 @@ def sitio(n,i,fr,pos,alto,giro=0,ancho=1,bucle=True):
     h=(hi-lo)[up];k=alto/h;c=(lo+hi)/2;R_=Matrix.Rotation(giro,4,'Z')@(Matrix.Rotation(pi/2,4,'X')if up==1 else Matrix());b=V((c.x,c.y,lo.z)if up==2 else(c.x,lo.y,c.z))
     x.matrix_world=Matrix.Translation(V(pos))@Matrix.Diagonal((k*ancho,k*ancho,k,1))@R_@Matrix.Translation(-b)
 def fuego_():
-    sim('hoguera',8,1.2,(22,2.4),(.05,.045,.04),1);sim('explosion',1,2.2,(12,1.3),(.07,.06,.055),1);sim('incendio',4,5.5,(16,1.0),(.045,.04,.038),1)
+    sim('hoguera',8,1.2,(7,1.7),(.05,.045,.04),1);sim('explosion',1,7,(34,1.15),(.07,.06,.055),1);sim('incendio',4,5.5,(16,1.0),(.045,.04,.038),1)
 prueba('fuego',fuego_)
 def quita_v():
     for n in SIM:
@@ -367,10 +382,12 @@ def boom2(t,c=(2.4,0,3.4)):
 for w in(planos,escena,mundo):
     for a_,b_ in(('fire',fire2),('nofire',nof2),('boom',boom2)):
         if hasattr(w,a_):setattr(w,a_,b_)
-flash.data.shadow_soft_size=.5;flash.data.color=(1,.42,.12)
+flash.visible_camera=False;flash.data.specular_factor=.15;flash.data.shadow_soft_size=.35;flash.data.color=(1,.42,.12)
 for P in(*KD,)if GENTE else(*WK,MC,*KD,*FF,*PO):P[0].scale=(0,0,0)   # sin munecos
 for l in(key,fill,rim):l.data.energy*=.55
 def dentro():   # la basura no atraviesa la chapa
+    h_=mundo.HB2
+    if not COL['SOLA'].hide_render and h_.location.z>.5:cam.location.z+=.452-h_.location.z;h_.location.z=.452;h_.rotation_euler=(0,0,h_.rotation_euler.z+3.6)
     for o,*_ in T.load+T.hop:
         if o.location.z>-50:
             o.location.y=clamp(o.location.y,-.84,.84)

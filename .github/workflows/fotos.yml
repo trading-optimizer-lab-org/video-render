@@ -29,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out act/vdb; U="https://github.com/$GITHUB_REPOSITORY/releases/download/activos"
-          curl -fsSL --retry 3 $U/ph.tar | tar x -C act & for n in hoguera explosion incendio; do curl -fsSL --retry 3 $U/vdb_$n.tar | tar x -C act/vdb & done; for n in personas.blend autoshop4k.hdr; do curl -fsSL --retry 3 -o act/$n $U/$n & done; wait
+          curl -fsSL --retry 3 $U/ph.tar | tar x -C act & for n in hoguera explosion incendio; do curl -fsSL --retry 3 $U/vdb_$n.tar | tar x -C act/vdb & done; curl -fsSL --retry 3 $U/extra.tar | tar x -C act & for n in personas.blend autoshop4k.hdr; do curl -fsSL --retry 3 -o act/$n $U/$n & done; wait
           IFS=: read -r MOTOR SPP FR <<< "$CASO"; export MOTOR SPP
           "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P camion/real.py -- "$PWD/act" "$PWD/out" "$FR" 2>&1 | grep -aE -A12 '^(R |OBJ|AVISO|VDB|CAJA|SOL)|rror|Traceback' | grep -avE '^--|Fra:|INFO'
       - uses: actions/upload-artifact@v4

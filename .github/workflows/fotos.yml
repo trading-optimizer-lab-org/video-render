@@ -2,7 +2,7 @@ name: fotos
 on:
   workflow_dispatch:
     inputs:
-      casos: {description: 'Lista JSON de motor:muestras', default: '["CYCLES:32","CYCLES:96","BLENDER_EEVEE:32"]'}
+      casos: {description: 'Lista JSON de motor:muestras:fotogramas', default: '["BLENDER_EEVEE:48:120,288"]'}
 permissions:
   contents: read
 env:
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 10
       matrix:
         c: ${{ fromJSON(inputs.casos) }}
     steps:
@@ -28,8 +28,10 @@ jobs:
         env: {CASO: '${{ matrix.c }}'}
         run: |
           set -o pipefail
-          python3 camion/baja.py "$RUNNER_TEMP/ph"; mkdir -p out
-          MOTOR="${CASO%%:*}" SPP="${CASO##*:}" "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P camion/calidad.py -- "$RUNNER_TEMP/ph" "$PWD/out" 2>&1 | grep -E '^(R |GPU|falta)|rror'
+          mkdir -p out act/vdb; U="https://github.com/$GITHUB_REPOSITORY/releases/download/activos"
+          curl -fsSL --retry 3 $U/ph.tar | tar x -C act & for n in fuego hoguera explosion; do curl -fsSL --retry 3 $U/vdb_$n.tar | tar x -C act/vdb & done; wait
+          IFS=: read -r MOTOR SPP FR <<< "$CASO"; export MOTOR SPP
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P camion/real.py -- "$PWD/act" "$PWD/out" "$FR" 2>&1 | grep -aE -A12 '^(R |OBJ|AVISO|VDB|CAJA|SOL)|rror|Traceback' | grep -avE '^--|Fra:|INFO'
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'f-${{ strategy.job-index }}', path: out, retention-days: 3}

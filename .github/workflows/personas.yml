@@ -1,0 +1,28 @@
+name: personas
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  crea:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear
+        env: {B: 'https://download.blender.org/release/Blender5.3', GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -o pipefail
+          D="$RUNNER_TEMP"; W="$PWD"; mkdir -p out act/vdb; U="https://github.com/$GITHUB_REPOSITORY/releases/download/activos"
+          (cd "$D"; curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg; curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c; hdiutil attach -quiet -nobrowse -mountpoint "$D/m" blender-5.3.1-macos-arm64.dmg) &
+          curl -fsSL --retry 3 -o "$D/mpfb.zip" https://files.makehumancommunity.org/plugins/mpfb2-latest.zip &
+          curl -fsSL --retry 3 -o "$D/as.zip" https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip &
+          for n in fuego hoguera explosion; do curl -fsSL --retry 3 $U/vdb_$n.tar | tar x -C act/vdb & done; wait
+          BL="$D/m/Blender.app/Contents/MacOS/Blender"
+          "$BL" -b -P camion/calibra.py -- "$W/act" "$W/out" 2>&1 | grep -aE 'FICHA|rror|File' || true
+          mkdir -p "$D/as"; unzip -q "$D/as.zip" -d "$D/as"
+          "$BL" -b --command extension install-file -r user_default --enable "$D/mpfb.zip" 2>&1 | tail -3
+          "$BL" -b -P activos/personas.py -- "$D/as" "$W/out" 2>&1 | grep -aE 'LISTA|HECHO|FALLO|NO ESTA|HUESOS|rror|File|^ '
+          ls -la out; gh release upload activos --clobber out/personas.blend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: personas, path: out/personas.png, retention-days: 3}

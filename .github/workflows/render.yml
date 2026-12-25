@@ -4,6 +4,7 @@ on:
     inputs:
       rangos: {description: 'Fotogramas a rehacer, por ejemplo 200:320,900:960. Vacio = todo', default: ''}
       total: {description: 'Fotogramas del video', default: '1200'}
+      carpeta: {description: 'Carpeta del video', default: '.'}
 permissions:
   contents: read
 concurrency:
@@ -38,9 +39,10 @@ jobs:
           curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
           hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
       - name: Render
-        env: {VIDEO: '${{ matrix.v }}', SOMBRAS: m8}
+        env: {VIDEO: '${{ matrix.v }}', SOMBRAS: m8, DIR: '${{ inputs.carpeta }}'}
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out 0 1 2>&1 | grep -E '^(T |OBJ|FUSION)|rror'
+          cd "$DIR"
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out 0 1 2>&1 | grep -E '^(T |OBJ|FALLO|FUSION)|rror'
       - uses: actions/upload-artifact@v4
-        with: {name: 't-${{ strategy.job-index }}', path: out, retention-days: 3, compression-level: 0}
+        with: {name: 't-${{ strategy.job-index }}', path: '${{ inputs.carpeta }}/out', retention-days: 3, compression-level: 0}

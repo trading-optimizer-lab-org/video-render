@@ -83,7 +83,17 @@ EX=[(inst(PM[2+i%3],'FX'),rv(),q.random(),q.random())for i in range(120)]+[(inst
 dm=[B().box((.9,.5,.04),(0,0,0),paint,0).mesh('d1'),B().box((.6,.7,.04),(0,0,0),steel,0).mesh('d2'),B().box((.3,.2,.2),(0,0,0),dsteel,.03).mesh('d3'),B().cyl(.05,.9,(0,0,0),dsteel).mesh('d4'),*ITEM[4:8],*ITEM[:2]]
 DB=[(inst(q.choice(dm),'FX'),rv(),q.random(),q.random())for i in range(130)]
 tk=B().cyl(.2,1.6,(0,0,0),D.materials['carb'],(0,pi/2,0),24).sph(.2,(-.8,0,0),D.materials['carb']).sph(.2,(.8,0,0),D.materials['carb']).mesh('tk');TANK=[inst(tk,'FX')for _ in range(5)]
-ring=B().cyl(1,.02,(0,0,0),mat('ring',(.9,.8,.65),.9,a=.22),seg=64).obj('ring','FX');jet=inst(FM[1],'FX')
+
+def disco(M,noise=0,seed=1,r0=0,n=64):
+    g=random.Random(seed);t=bmesh.new();w=[1+sum(noise*math.sin(j*2*pi*i/n+g_)/j for j,g_ in((2,1.1),(3,.4),(5,2.2),(9,.7)))for i in range(n)]
+    P=lambda k:[t.verts.new((k*w[i]*math.cos(2*pi*i/n),k*w[i]*math.sin(2*pi*i/n),0))for i in range(n)]
+    a=P(1)
+    if r0:
+        c=P(r0)
+        for i in range(n):t.faces.new((c[i],a[i],a[(i+1)%n],c[(i+1)%n]))
+    else:t.faces.new(a)
+    return B()._add(t,M,Matrix(),True)
+RM=mat('ring',(.95,.88,.75),.9,a=.3);ring=disco(RM,0,1,.9,96).obj('ring','FX');jet=inst(FM[1],'FX')
 HO=[(inst(B().sph(.06,(0,0,0),water,(1,1,1)).mesh('w')if i==0 else D.meshes['w'],'FX'),q.random(),q.random(),q.random())for i in range(260)]
 def boom(t,c=(2.4,0,3.4)):
     c=V(c)
@@ -99,7 +109,7 @@ def boom(t,c=(2.4,0,3.4)):
     for i,o in enumerate(TANK):
         v=V([(22,14,13),(-24,10,15),(9,25,17),(-12,-22,12),(26,-9,14)][i]);o.location=c+v*t-V((0,0,4.9*t*t));o.rotation_euler=(t*6,t*5+i,i)
         if o.location.z<0:o.location.z=-90
-    ring.location=(c.x,c.y,.35);k=1+34*(1-math.exp(-t*2.4));ring.scale=(k,k,1)if t<.55 else(.001,.001,.001)
+    ring.location=(c.x,c.y,.35);k=1+34*(1-math.exp(-t*2.4));ring.scale=(k,k,1)if t<.55 else(.001,.001,.001);RM.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value=.3*max(0,1-t/.55)
 def hose(a,b_,t,n=260):
     a=V(a);b_=V(b_)
     for i,(o,u,c,d)in enumerate(HO):
@@ -110,7 +120,18 @@ wr=B();wr.box((8.2,1.0,.25),(4,0,.92),blk,.02).prism([(6.42,.75),(6.42,2.7),(7.7
 for i in range(90):wr.sph(q.uniform(.1,.35),(q.gauss(1.5,1.7),q.gauss(0,.8),q.uniform(1,1.7)-.3),smk,(1,1,.7),1,.2)
 for x in(1.0,2.35,7.05):
     for y in(-1,1):wr.cyl(.42,.3,(x,y,.42),blk,(pi/2,0,0),20)
-wr.box((14,8.4,.012),(1,0,.006),mat('burn',(.012,.011,.01),1,a=.75),0).obj('wreck','RUINA')
+wr.obj('wreck','RUINA');BM=mat('burn',(.012,.011,.01),1,a=.38)
+for i,(sx,sy)in enumerate(((7.6,4.3),(6.2,3.6),(4.8,2.7))):o=disco(BM,.16,i+3).obj('burn','RUINA');o.location=(1.5,0,.012+.006*i);o.scale=(sx,sy,1);o.rotation_euler=(0,0,.12*i)
+# casas danadas: ventanas rotas, hollin y tablas por el cesped
+g=random.Random(8);b=B()
+for cx,w,l in((0,10,1),(15,8.6,.8),(-15,8.6,.5)):
+    for x in(-w*.3,w*.3):
+        for z in(1.7,4.1):
+            if g.random()>l:continue
+            n=11;b.prism([(cx+x+(.62+g.uniform(-.28,.1))*math.cos(-2*pi*i/n)*1.05,z+(.54+g.uniform(-.24,.08))*math.sin(-2*pi*i/n))for i in range(n)],10.30,10.34,blk)
+    for i in range(int(16*l)):b.box((g.uniform(.5,1.9),g.uniform(.16,.3),.05),(cx+g.uniform(-6,6),g.uniform(6.6,10),.12+g.uniform(0,.08)),g.choice([wood,wht,rf[1],wc[2]]),0,(g.uniform(-.15,.15),g.uniform(-.15,.15),g.uniform(0,6)))
+    for i in range(int(4*l)):b.box((.2,.05,g.uniform(1.2,2.4)),(cx+g.uniform(-4,4),10.25,g.uniform(.8,1.4)),wood,0,(.25,g.uniform(-.5,.5),0))
+b.obj('dano','RUINA')
 # coche de bomberos y patrulla
 f=B();f.box((8,2.4,1.9),(0,0,1.75),red,.06).box((2,2.44,1.0),(3.4,0,3.0),red,.08).box((2.02,2.46,.7),(3.4,0,2.95),glass,.03).box((8.05,2.44,.18),(0,0,1.3),wht,0).box((8,.9,.25),(-.6,0,2.95),steel,.02).box((.5,1.8,.22),(3.6,0,3.62),lampr,.05)
 for x in(-2.8,2.8):
@@ -220,4 +241,5 @@ bx=B();bx.box((1.5,1.0,2.0),(0,0,1.0),grn,.08,seg=4).box((.9,.1,.28),(0,-.5,1.55
 pm=B();pm.box((1.6,1.2,1.3),(0,0,1.0),dsteel,.1,seg=3).cyl(.45,.5,(-1.0,0,1.0),steel,(0,pi/2,0),32).cyl(.12,1.6,(1.4,.3,1.3),oil,(0,pi/2,0)).cyl(.12,1.6,(1.4,-.3,.8),oil,(0,pi/2,0)).box((2.2,1.4,1.6),(-2.6,0,1.1),paint2,.12,seg=3)
 for k in range(4):pm.cyl(.17,.35,(-3.3+k*.46,0,2.05),steel,seg=20)
 pm.obj('pump','BOMBA');FAN=B();[FAN.box((.08,.8,.1),(0,.4*math.cos(i*pi/3),.4*math.sin(i*pi/3)),yel,.01,(i*pi/3,0,0))for i in range(6)];FAN=FAN.obj('fan','BOMBA',None,(-1.3,0,1.0));FLW=[(inst(B().sph(.09,(0,0,0),F1,(1,1,1)).mesh('of')if i==0 else D.meshes['of'],'BOMBA'),i/24)for i in range(24)]
-JU=[(inst(B().sph(.05,(0,0,0),mat('jugo',(.23,.14,.03),.3),(1,1,1)).mesh('ju')if i==0 else D.meshes['ju'],'JUGO'),q.random(),q.random(),q.random())for i in range(90)];PUD=B().cyl(1,.02,(0,0,0),D.materials['jugo'],seg=40).obj('pud','JUGO')
+JU=[(inst(B().sph(.05,(0,0,0),mat('jugo',(.10,.055,.014),.3),(1,1,1)).mesh('ju')if i==0 else D.meshes['ju'],'JUGO'),q.random(),q.random(),q.random())for i in range(90)];PUD=disco(D.materials['jugo'],.22,4).obj('pud','JUGO');D.materials['jugo'].node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=.12
+VLB=B().box((.3,.24,.2),(0,0,.1),brass,.03).cyl(.05,.2,(0,0,.28),brass,seg=12).obj('vlb','VALVU',None,(5.0,0,2.15));VLH=B().cyl(.13,.05,(0,0,0),red,seg=20).cyl(.03,.2,(0,0,-.08),chrome,seg=10).obj('vlh','VALVU',None,(5.0,0,2.58))

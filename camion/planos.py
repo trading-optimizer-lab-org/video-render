@@ -34,7 +34,7 @@ def h_force(u,p,d):T.pose(q=cyc(u,d,2.4,4),e=2.4+.2*p);cm(p,(-1.6,-3.6,1.5),(-.6
 def h_wall(u,p,d):T.pose(e=lerp(5.3,1.0,ease(u/d*1.15)),load=0,hop=0);cm(p,(2.0,-9.2,3.2),(3.0,0,2.2),(1.4,-8.4,2.8),(2.5,0,2.2),33,8);tag(0,'?',(T.wall.location.x+.1,-1.0,3.2),(0,0,1.0),1.6,clamp(u*3))
 @shot(WA+TR_+['T_near'],'day',True)
 def h_cut(u,p,d):
-    k=ease((u-.5)/1.6);COL['T_near'].hide_render=k>.98;T.pose(e=3.2,batt=bt(1.2,2.1,-1.12,.42));near_slide(k);cm(p,(-4.5,-10,2.8),(2.6,0,2),(-.3,-6.0,2.3),(1.3,0,2.1),32,6)
+    k=ease((u-.5)/1.6);COL['T_near'].hide_render=k>.98;T.pose(e=3.2,batt=bt(1.2,2.1,-1.12,.33));near_slide(k);cm(p,(-4.5,-10,2.8),(2.6,0,2),(-.3,-6.0,2.3),(1.3,0,2.1),32,6)
 def near_slide(k):
     for o in COL['T_near'].objects:o.location.y=-14*k*k;o.location.z=(0 if o.parent==T.root else 0)
 def near_reset():
@@ -79,10 +79,10 @@ def c_six(u,p,d):
         r.location=(-3.35-(i%3)*.95,-.9+(i//3)*1.1,lerp(3+i*.4,0,ease((u-.12*i)*2.6)))if i<6 else(0,0,-90);r.rotation_euler=(0,0,-pi/2)
     cm(p,(-7.4,-5.6,3.2),(-2.6,0,1.0),(-6.6,-5.4,3.0),(-2.5,0,1.0),33,7);tag(0,'3 CUBIC YARDS = ABOUT 6 BINS',(-4.3,-.2,1.2),(.9,0,1.6),1.1,clamp((u-1)*3))
 @shot(ST+TR_,'studio',True)
-def c_battfall(u,p,d):t=clamp(u/1.1);T.pose(e=2.6,hop=.55,batt=((lerp(-2.0,-1.25,t),-1.08,lerp(2.9,.98,t*t)+.22*abs(math.sin(pi*clamp((u-1.1)/.4)))*(u>1.1)*(u<1.5)),.45,(u*5 if u<1.4 else 7,1.2,.3)));cm(p,(-2.6,-3.6,1.9),(-1.2,0,1.4),(-2.0,-2.9,1.5),(-1.2,0,1.1),35,4);tag(0,'BATTERY',(-1.25,-1.1,1.0),(.75,0,.75),1,clamp((u-1.6)*4))
+def c_battfall(u,p,d):t=clamp(u/1.1);T.pose(e=2.6,hop=.55,batt=((lerp(-2.0,-1.25,t),-1.08,lerp(2.9,.98,t*t)+.22*abs(math.sin(pi*clamp((u-1.1)/.4)))*(u>1.1)*(u<1.5)),.36,(u*5 if u<1.4 else 7,1.2,.3)));cm(p,(-2.6,-3.6,1.9),(-1.2,0,1.4),(-2.0,-2.9,1.5),(-1.2,0,1.1),35,4);tag(0,'BATTERY',(-1.25,-1.1,1.0),(.75,0,.75),1,clamp((u-1.6)*4))
 @shot(WA+['T','T_near','T_cov','OBRERO'],'day',False)
 def c_lever(u,p,d):T.pose(e=2.6,hop=.9);pp(WK[0],-1.75,-1.95,0,None,(.2,1.0-.45*ease((u-.8)*2)));cm(p,(-4.4,-4.2,2.0),(-1.6,-1.3,1.6),(-3.7,-3.8,1.9),(-1.6,-1.2,1.6),36,3.5)
-CB=bt(-1.25,.98,-1.08,.45,(7,1.2,.3))
+CB=bt(-1.25,.98,-1.08,.36,(7,1.2,.3))
 def cc_(u,d,a,txt_,p):
     T.pose(q=a+clamp((u-.55)/(max(.8,d-1.0))),e=2.6+(.3*ease((u-1)/max(1,d-1.4))if a==3 else 0),batt=None);cm(p,(-3.0,-5.0,2.5),(-.7,0,1.9),(-2.8,-4.7,2.4),(-.65,0,1.9),34,7)
 for i,(n,tx)in enumerate((('c_m1','1'),('c_m2','2'),('c_m3','3'),('c_m4','4'))):
@@ -131,8 +131,8 @@ def w_back(u,p,d):T.pose(e=.75,load=0,hop=0);cm(p,(1.6,-8.4,3.2),(1.9,0,2.2),(-.
 def grow(e):return e
 @shot(ST+TR_,'studio',True)
 def w_first(u,p,d):T.pose(q=cyc(u,d*.8,2,4),e=.95+.2*ease((u-d*.6)/(d*.3)),load=u>d*.72,hop=.45);cm(p,(-1.8,-4.8,2.5),(-.1,0,2.0),(-.8,-4.2,2.3),(.3,0,2.1),33,5)
-@shot(ST+TR_,'studio',True)
-def w_valve(u,p,d):T.pose(e=1.9);k=.004*math.sin(u*60)*(u<d*.7);T.wall.location.x+=k;cm(p,(3.2,-4.6,2.7),(3.0,0,2.1),(3.8,-4.2,2.5),(3.6,0,2.05),34,4.5);tag(0,'OIL HOLDS THE WALL',(4.6,-.2,2.05),(.1,-.4,.95),1.1,clamp((u-.4)*4))
+@shot(ST+TR_+['VALVU'],'studio',True)
+def w_valve(u,p,d):VLH.location.z=2.52+.12*ease((u-d*.62)/.25);T.pose(e=1.9);k=.004*math.sin(u*60)*(u<d*.7);T.wall.location.x+=k;cm(p,(3.2,-4.6,2.7),(3.0,0,2.1),(3.8,-4.2,2.5),(3.6,0,2.05),34,4.5);tag(0,'RELIEF VALVE',(5.0,0,2.5),(-.5,0,.75),1.2,clamp((u-.5)*4))
 @shot(ST+TR_,'studio',True)
 def w_give(u,p,d):T.pose(q=3.9,e=1.9+.45*ease((u-.4)/1.0));cm(p,(1.6,-4.6,2.5),(2.0,0,2.1),(2.0,-4.2,2.4),(2.3,0,2.1),32,5)
 @shot(ST+TR_,'studio',True)
@@ -147,15 +147,17 @@ def w_dens(u,p,d):
 @shot(WA+TR_,'day',True)
 def w_three(u,p,d):T.pose(e=5.35);cm(p,(-7,-9.6,3.0),(2.2,0,2.1),(-2.8,-11,2.8),(3,0,2.1),33,9);tag(0,'UP TO 11 TONS',(3,-1.2,3.5),(-.4,0,1.35),1.4,clamp((u-1.2)*4))
 def juice(u,c=(-1.0,-1.0,.72)):
-    for o,a,b_,k in JU:t=(u*1.1+a)%1;o.location=(c[0]+(b_-.5)*1.1,c[1]+.5*k-.2,c[2]+1.1-1.05*t*t);s=1-.4*t;o.scale=(s*.7,s*.7,s*1.6)
+    for i,(o,a,b_,k)in enumerate(JU):
+        if i>34:o.location=(0,0,-90);continue
+        t=(u*1.1+a)%1;o.location=(c[0]+(b_-.5)*1.1,c[1]+.5*k-.2,c[2]+1.1-1.05*t*t);s=1-.4*t;o.scale=(s*.42,s*.42,s*1.1)
     PUD.location=(c[0]-.05,c[1]+.9,c[2]+.03);PUD.scale=(.62*clamp(u*.6),.95,1)
 @shot(ST+TR_+['JUGO'],'studio',True)
 def w_juice(u,p,d):T.pose(q=3.35+.3*ease(p),e=2.8,hop=.9);juice(u);cm(p,(-2.6,-3.6,1.7),(-.8,0,1.4),(-2.0,-3.2,1.4),(-.8,0,1.2),34,4)
 @shot(WA+['T','T_near','T_cov','JUGO'],'day',False)
-def w_smell(u,p,d):x=lerp(1,17,ease(p*.7));T.pose(x=x,e=4,hop=.3);PUD.location=(-1.3,-.2,.0);PUD.scale=(1.3,.5,1);[setattr(o,'location',V((0,0,-90)))for o,*_ in JU];cm(p,(-6.2,-3.8,1.0),(.6,0,.8),(-5.4,-3.2,.9),(1.4,0,.9),32,4)
+def w_smell(u,p,d):x=lerp(1,17,ease(p*.7));T.pose(x=x,e=4,hop=.3);PUD.location=(-1.3,-.2,.014);PUD.scale=(1.3,.5,1);[setattr(o,'location',V((0,0,-90)))for o,*_ in JU];cm(p,(-6.2,-3.8,1.0),(.6,0,.8),(-5.4,-3.2,.9),(1.4,0,.9),32,4)
 # --- 5
 @shot(ST+TR_,'studio',True)
-def b_find(u,p,d):T.pose(e=3.4,batt=bt(1.7,2.15,-1.12,.42));cm(p,(1.2,-7.4,2.6),(1.9,0,2.2),(1.6,-3.0,2.25),(1.7,-1,2.15),36,3);tag(0,'BATTERY',(1.7,-1.2,2.3),(.55,0,.5),1,clamp((u-1.6)*4))
+def b_find(u,p,d):T.pose(e=3.4,batt=bt(1.7,2.15,-1.12,.33));cm(p,(1.2,-7.4,2.6),(1.9,0,2.2),(1.6,-3.0,2.25),(1.7,-1,2.15),36,3);tag(0,'BATTERY',(1.7,-1.2,2.3),(.55,0,.5),1,clamp((u-1.6)*4))
 @shot(ST+['PILA'],'studio')
 def b_layers(u,p,d):cm(p,(-8.5,-9.5,8.5),(0,0,3.2),(-6.0,-9.2,8.6),(0,0,3.6),36,11);tag(0,'POSITIVE LAYER',(-1.7,-1.55,5.6),(-1.6,0,1.5),1,clamp((u-2.3)*4));tag(1,'NEGATIVE LAYER',(-.9,-1.55,5.4),(3.2,0,2.3),1,clamp((u-3.6)*4))
 @shot(ST+['CAPAS'],'studio')
@@ -171,9 +173,9 @@ def b_run(u,p,d):k=ease(p*1.3);fire([(-1.4,1.4,-1.4,1.0,4.6,1.5*k+.15)],u,.3+k,.
 @shot(ST+['SOLA'],'studio')
 def b_dead(u,p,d):HB2.location=(0,0,.29);HB2.scale=(1,)*3;HB2.rotation_euler=(pi/2,0,1.0+.15*p);cm(p,(-1.2,-2.7,1.15),(0,0,.3),(-.6,-2.3,.9),(0,0,.3),40,2.5)
 @shot(ST+TR_,'studio',True)
-def b_paper(u,p,d):T.pose(e=3.4,batt=bt(1.7,2.15,-1.12,.42));cm(p,(1.7,-2.4,2.2),(1.7,-1,2.15),(2.1,-5.2,2.4),(1.9,0,2.15),34,3.5)
+def b_paper(u,p,d):T.pose(e=3.4,batt=bt(1.7,2.15,-1.12,.33));cm(p,(1.7,-2.4,2.2),(1.7,-1,2.15),(2.1,-5.2,2.4),(1.9,0,2.15),34,3.5)
 @shot(['VERT','L_day','FX'],'dusk')
-def b_count(u,p,d):fire([(-14+i*4.4,-13+i*4.4,7+(i*2.7)%4,8+(i*2.7)%4,.8+(i*.9)%1.2,clamp(u*2.2-i*.5))for i in range(8)],u,1,.9);cm(p,(-10,-8,3.6),(-2,9,1.6),(-2,-10,4.4),(1,9,1.6),30,9)
+def b_count(u,p,d):fire([(-14+i*4.4,-13+i*4.4,7+(i*2.7)%4,8+(i*2.7)%4,.8+(i*.9)%1.2,clamp(u*2.2-i*.5))for i in range(8)],u,1,.9);cm(p,(-10,-8,3.6),(-2,9,1.6),(-2,-10,4.4),(1,9,1.6),30,9);tag(0,'966 FIRES',(-2,8,1.8),(0,0,3.2),1.4,clamp((u-1.2)*4))
 @shot(WA+['T','T_near','T_cov','FX'],'dusk',False)
 def b_truck(u,p,d):T.pose(e=3,hop=.8);fire([(-1.9,-.7,-.9,.9,1.6,.9)],u+2,.9,.8);cm(p,(-9,-5.8,1.9),(0,0,2),(-7.4,-4.6,1.8),(0,0,2.1),32,5);tag(0,'312 OF 966 FIRES',(-.6,-1.1,3.5),(1.6,0,.95),1.3,clamp((u-.6)*4))
 # --- 6
@@ -182,7 +184,7 @@ def a_est(u,p,d):T.pose(x=-4+2*ease(p),e=3.4,hop=.6);pp(WK[0],-6.0+2*ease(p),-2.
 @shot(WA+['T','T_near','T_cov','FX','OBRERO'],'dusk',False)
 def a_smoke(u,p,d):T.pose(e=3.4,hop=.6);fire([(-1.8,-.7,-.8,.8,1.5,.15+.35*p)],u+4,.3+.4*p,.25+.6*p);pp(WK[0],lerp(5.4,-2.6,ease(p*1.1)),-2.9,pi/2 if p<.85 else -.9,u*8 if p<.88 else None,None if p<.88 else(1.2,.3));cm(p,(-7.4,-6.6,1.8),(.6,-.6,1.7),(-6.8,-5.6,1.8),(-.4,-.4,1.8),32,5)
 @shot(ST+TR_+['FX'],'studio',True)
-def a_crush(u,p,d):T.pose(q=cyc(u,d*.85,1,4),e=3.2+.2*ease((u-d*.7)));fire([(.1,1.3,-1.0,-.2,1.5,.55),(-1.5,-.8,-1.0,-.2,.9,.4*(1-p))],u,.6,.0,h=1.1);flash.location=(.3,-1.5,2);flash.data.energy=90;cm(p,(-3.0,-5.6,2.6),(-.1,0,1.9),(-2.0,-5.0,2.3),(.2,0,1.9),33,6)
+def a_crush(u,p,d):T.pose(q=cyc(u,d*.85,1,4),e=3.2+.2*ease((u-d*.7)));fire([(.1,1.7,-1.15,-.3,1.5,.35+.65*p),(-1.6,-.6,-1.15,-.3,.9,max(0,1-1.35*p))],u,1,.0,h=1.2);flash.location=(.3,-1.5,2);flash.data.energy=90;cm(p,(-3.0,-5.6,2.6),(-.1,0,1.9),(-2.0,-5.0,2.3),(.2,0,1.9),33,6)
 @shot(ST+TR_+['FX'],'studio',True)
 def a_spread(u,p,d):T.pose(q=3.6,e=3.4,hop=.9);fire([(-1.2,-.1,-1.05,.2,1.15,.8),(.1,lerp(1.0,3.2,p),-1.1,-.2,1.5,.5+.6*p),(.2,lerp(.8,3.0,p),-1.0,.2,2.6,.9*p)],u,.8+.3*p,.6*p,h=1.4);flash.location=(.8,-1.8,2.4);flash.data.energy=140+140*p;cm(p,(-2.6,-5.0,2.0),(-.1,0,1.7),(-.8,-6.4,2.5),(1.1,0,2.1),33,6)
 @shot(WA+['T','T_near','T_cov','FX','CARTERO'],'dusk',False)
@@ -246,12 +248,12 @@ def a_boom(u,p,d):
 def a_boom2(u,p,d):T.pose();T.root.location.z=-60;boom(.12+u*.55);look((-20+2*p,-32,19),(0,2,4),30,14,.1*math.exp(-u*2),int(u*24))
 @shot(WA+['RUINA','FX','EMER'],'dusk')
 def a_after(u,p,d):FE.location=(-17,0,0);emer(u);[pp(P,-90,0)for P in FF+PO];fire([(-.5,3.2,-.9,.9,1.1,.55)],u+4,.55,.9,h=1.0);cm(p,(-9.4,-9.6,2.6),(1.5,0,1.4),(-8.0,-10.2,2.5),(1.6,0,1.5),32,7)
-@shot(WA+['FX','RESTO'],'dusk')
+@shot(WA+['FX','RESTO','RUINA'],'dusk')
 def a_debris(u,p,d):fire([(0,3,-.9,.9,1,.5)],u,.4,.8);cm(p,(26,-6,1.0),(8,1,.9),(24,-6,1.1),(8,1,1.0),32,4)
 @shot(WA+['TANQUE'],'dusk')
 def a_garage(u,p,d):
-    t=clamp((u-.4)/.42);TKG.location=V((22.4,2,5.5)).lerp(V((22.4,14.6,1.5)),t);TKG.rotation_euler=(0,0,pi/2);HOLE.location=(22.4,12.73,1.45)if t>=.85 else(0,0,-90)
-    look((17.2,2.6,2.0),(22.4,12.8,1.7),34-3*p,6,.12*math.exp(-max(0,u-.8)*4)*(u>.8),int(u*24))
+    t=clamp((u-.4)/.42);TKG.location=V((22.4,2,5.5)).lerp(V((22.4,12.25,3.35)),t);TKG.rotation_euler=(0,0,pi/2);HOLE.location=(22.4,12.58,3.35)if t>=.85 else(0,0,-90)
+    look((17.2,2.6,2.0),(22.4,12.8,2.2),34-3*p,6,.12*math.exp(-max(0,u-.8)*4)*(u>.8),int(u*24))
 @shot(WA+['EMER','RUINA','FX'],'dusk')
 def a_resp(u,p,d):
     FE.location=(-17,0,0);emer(u);fire([(-.5,3.2,-.9,.9,1.1,.4)],u+4,.4,.7)
@@ -283,10 +285,10 @@ def pushx(u,d):return lerp(3.6,.35,clamp(u/d))
 @shot(WA+TR_+['FX'],'day',True)
 def z_push(u,p,d):T.pose(tail=1,e=pushx(u,d*1.05),hop=0,fallv=1.1);fire([(-2.0,-.6,-1,.6,.9,.4)],u,.35,.3,h=1);cm(p,(-6.6,-9,2.7),(.3,0,2.1),(-5.4,-8.6,2.4),(.2,0,1.9),32,8);tag(0,'WALL',(T.wall.location.x+.2,-1.0,3.2),(.6,0,.7),1.1,clamp(u*4))
 @shot(WA+['T','T_near','T_cov','FX'],'day',False)
-def z_load(u,p,d):T.pose(tail=1,e=.35,hop=0,fallv=1.1,x=0);fire([(-3.0,-1.0,-1,1,.9,.22)],u+5,.2,1,h=.9);cm(p,(-9.2,-5.0,2.0),(-1.2,0,1.4),(-8.6,-5.6,2.2),(-1.2,0,1.5),33,6)
+def z_load(u,p,d):T.pose(tail=1,e=.35,hop=0,fallv=1.1,x=0);fire([(-4.2,-2.0,-1.7,-.5,.35,.6)],u+5,.12,.75,h=.8);cm(p,(-9.2,-5.0,2.0),(-1.2,0,1.4),(-8.6,-5.6,2.2),(-1.2,0,1.5),33,6)
 @shot(WA+['T','T_near','T_cov','FX','EMER'],'day',False)
 def z_out(u,p,d):
-    T.pose(tail=1,e=.35,hop=0,fallv=1.1,x=2.5);fire([(-1.4,1.0,-1,1,.8,.0)],u+5,0,.5*(1-p)+.1);FE.location=(-17,0,0);emer(u);crew(u);hose((-6.9,-1.6,1.1),(-.6,0,1.0),u);T.root.location.x=0
+    T.pose(tail=1,e=.35,hop=0,fallv=1.1,x=2.5);fire([(-3.2,-.8,-1.7,-.4,.35,.6)],u+5,0,.8-.6*p);FE.location=(-17,0,0);emer(u);crew(u);hose((-6.9,-1.6,1.1),(-.6,0,1.0),u);T.root.location.x=0
     cm(p,(-13.5,-7.4,2.8),(-2,0,1.4),(-12,-7.6,2.7),(-2,0,1.5),32,7)
 @shot(ST+['SOLA'],'studio')
 def z_cause(u,p,d):HB2.location=(0,0,.62);HB2.scale=(1,)*3;HB2.rotation_euler=(.1,.35,2.6+u*.6);cm(p,(-.4,-3.0,1.1),(0,0,.6),(.3,-2.6,.95),(0,0,.6),40,2.6)
@@ -299,7 +301,7 @@ def l_comp(u,p,d):
     for w in CW:w.rotation_euler=(0,x/1.05,0)
     cm(p,(10,-8,2.0),(0,0,1.9),(10.5,-6.4,1.7),(3,0,2.0),31,6);tag(0,'60 TONS',(x+.8,0,4.7),(.4,0,1.0),1.3,clamp((u-.4)*4))
 @shot(['VERT','L_day','CAMA','SUELO'],'dusk')
-def l_soil(u,p,d):SOIL.location=(-15*1.0+lerp(-14,15,ease(p*1.2)),0,.72);cm(p,(-8,-9,4.0),(0,1,.4),(-5,-9.6,3.6),(1,1,.5),31,8);tag(0,'6 INCHES OF SOIL',(SOIL.location.x+11,-1,.8),(0,0,1.6),1.1,clamp((u-.8)*4))
+def l_soil(u,p,d):SOIL.location=(-15*1.0+lerp(-14,15,ease(p*1.2)),0,.72);cm(p,(-8,-9,4.0),(0,1,.4),(-5,-9.6,3.6),(1,1,.5),31,8);tag(0,'6 INCHES OF SOIL',(min(SOIL.location.x+13,1.5),-1,.8),(0,0,1.6),1.1,clamp((u-.8)*4))
 @shot(ST+TR_,'studio',True)
 def l_reset(u,p,d):T.pose(e=.75,load=0,hop=0);cm(p,(3.6,-10.2,3.3),(2.6,0,2.1),(0,-6.4,2.7),(.7,0,2.1),33,8)
 @shot(WA+['T','T_near','T_cov','FX'],'night',False)
@@ -311,7 +313,7 @@ def BXV(z):D.objects['caja'].location=(0,0,z if z else -90)
 @shot(ST+['CAJA'],'studio')
 def l_box(u,p,d):D.objects['caja'].location=(0,0,0);t=ease(u/(d*.6));TB.scale=TAPE.scale=(.42,)*3;TB.location=V((-1.5,-1.7,2.2)).lerp(V((0,-.35,1.55)),t);TB.rotation_euler=(1.4*t,.3,.4);TAPE.rotation_euler=TB.rotation_euler;TAPE.location=TB.location;(t>.97)and(setattr(TB,'location',V((0,0,-90))),setattr(TAPE,'location',V((0,0,-90))));cm(p,(-2.6,-4.8,2.3),(0,0,1.2),(-1.8,-4.4,2.0),(0,0,1.2),36,5)
 @shot(WA+['BIN','T','T_near','T_cov'],'day',False)
-def l_end(u,p,d):bins(x=-3.2);T.pose(x=lerp(3,17,ease(p*.9)),e=1.5,hop=.3);cm(p,(-7.2,-10.5,1.9),(1,0,1.5),(-9.0,-12.5,3.4),(4,0,2.2),31,7)
+def l_end(u,p,d):bins(x=-3.2);T.pose(x=lerp(3,17,ease(p*.9)),e=1.5,hop=.3);cm(p,(-7.2,-10.5,1.9),(1,0,1.5),(-9.0,-12.5,3.4),(4,0,2.2),31,7);tag(0,'11 MINUTES',(T.root.location.x+3,0,4),(0,0,1.6),1.3,clamp((u-2.6)*4)*clamp((6.2-u)*4))
 # restos por la calle y tanque del garaje
 for i in range(60):o=inst(q.choice(dm[:4]),'RESTO',None,(q.uniform(-4,24),q.uniform(-5,8),.1));o.rotation_euler=(q.uniform(-.2,.2),q.uniform(-.2,.2),q.uniform(0,6))
 o=inst(tk,'RESTO',None,(19.4,-1.6,.22));o.rotation_euler=(0,0,.7);o.scale=(1.2,)*3

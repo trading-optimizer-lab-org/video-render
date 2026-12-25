@@ -132,7 +132,13 @@ def items():
 ITEM=items()
 # pila cilindrica, 1 unidad de alto
 b=B();b.cyl(.27,.78,(0,0,.02),battm,seg=40).cyl(.272,.2,(0,0,-.40),batk,seg=40).cyl(.26,.03,(0,0,.425),chrome,seg=40).cyl(.09,.06,(0,0,.46),chrome,seg=24)
-b.box((.02,.10,.026),(-.262,0,.25),wht,0).box((.02,.026,.10),(-.262,0,.25),wht,0);BATT=b.obj('batt','HIDE');COL['HIDE'].hide_render=True
+b.box((.02,.10,.026),(-.262,0,.25),wht,0).box((.02,.026,.10),(-.262,0,.25),wht,0);
+def letrero(b,s,M,h,ang,r,z0):   # texto a lo largo del cuerpo de la pila
+    cu=D.curves.new('t','FONT');cu.body=s;cu.size=h;cu.offset=.004;cu.extrude=.004;cu.align_x='CENTER';cu.align_y='CENTER';cu.resolution_u=3;o=D.objects.new('t',cu);S.collection.objects.link(o)
+    me=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();t=bmesh.new();t.from_mesh(me);D.objects.remove(o)
+    b._add(t,M,Matrix.Rotation(ang,4,'Z')@Matrix.Translation((r,0,z0))@Euler((pi/2,0,pi/2)).to_matrix().to_4x4()@Matrix.Rotation(pi/2,4,'Z'))
+for a in(pi,pi/3,-pi/3):letrero(b,'LITHIUM-ION',wht,.105,a+.8,.268,.0)
+BATT=b.obj('batt','HIDE');COL['HIDE'].hide_render=True
 # personas
 skins=[mat('sk%d'%i,c,.6)for i,c in enumerate([(.62,.38,.26),(.30,.16,.10),(.80,.56,.42)])];pant=mat('pant',(.03,.045,.08),.8);refl=mat('refl',(.85,.87,.9),.25,.4,e=.15);vest=mat('vest',(.95,.30,.02),.7);lime=mat('lime',(.60,.85,.05),.7);navy=mat('navy',(.03,.06,.16),.7);turn=mat('turn',(.10,.085,.06),.8);sky=mat('sky',(.22,.40,.62),.7);hair=mat('hair',(.05,.03,.02),.8)
 def person(c,top,k=0,sleeve=None,hat='cap',hatm=None,stripe=True,sc=.53,bag=False,leg_=None):

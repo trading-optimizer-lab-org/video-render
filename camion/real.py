@@ -1,4 +1,4 @@
-# Capa realista v4: fuego/explosion con detalle interno y chispas, piel SSS + poses naturales, vertedero sin tiling, capas micro finas, neumaticos con dibujo y calle desgastada.
+# Capa realista v5. La escena se evalúa por fotograma, incluso en pruebas no consecutivas.
 # Uso: blender -b -P real.py -- <activos> <salida> <fotogramas>
 import sys,os,time,json,math,glob,random
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -173,10 +173,20 @@ prueba('casas',casas)
 
 def arboles():
     H=[carga(PH+'/%s.glb'%n,alto=a)for n,a in(('oak-tree',7.8),('autumn-maple',6.8),('birch-tree',8.4))]
+    for idx,name,height in ((1,'jacaranda_tree',7.4),(2,'island_tree_02',8.1)):
+        path=os.path.join(PH,name,name+'.gltf')
+        if not os.path.isfile(path):
+            aviso('tree missing',name)
+            continue
+        try:
+            tree_mesh=carga(path,alto=height)
+            print('R tree',name,len(tree_mesh.polygons),flush=True)
+            H[idx]=tree_mesh
+        except Exception as exc:aviso('tree',name,str(exc))
     for a,b_ in zip(mundo.TR,H):
         pon([a],b_)
         for x in b_.materials:
-            if x and('Lea'in x.name or'leaf'in x.name.lower()):
+            if x and x.node_tree and any(node.type=='BSDF_PRINCIPLED' for node in x.node_tree.nodes) and ('Lea'in x.name or'leaf'in x.name.lower()):
                 t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=.90 if b_==H[1]else .74;h.inputs['Value'].default_value=.58 if b_==H[1]else .76;o_=ent(t,I['Base Color'])
                 if hasattr(o_,'is_output'):t.links.new(o_,h.inputs['Color']);pega(t,h.outputs[0],I['Base Color'])
                 I['Roughness'].default_value=.62
@@ -333,7 +343,10 @@ def camion_():
     bx.cyl(.014,.65,(-1.75,-1.24,2.40+z),dsteel,(0,0,0),10)
     for i,(cm_,rad)in enumerate(((red,.024),(gv,.022),(blk,.022))):
         px=-1.83+i*.08
-        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),16).cyl(rad,.035,(px,-1.315,1.93+z),cm_,(pi/2,0,0),16)
+        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),32)
+        if i==1:
+            B().cyl(rad,.035,(0,0,0),cm_,(pi/2,0,0),32).obj('packer_green','T_near',T.tail)
+        else:bx.cyl(rad,.035,(px,-1.315,1.93+z),cm_,(pi/2,0,0),32)
     bx.box((.22,.015,.09),(-1.75,-1.30,1.72+z),wht,.003)
     bx.obj('nema_box','T_near',T.tail)
     base(paint)[1]['Coat Weight'].default_value=.20
@@ -510,7 +523,24 @@ def gente():
     cm_n=mat('gorra_m',(.03,.05,.12),.94,0);mugre(cm_n,.5,(.04,.04,.04),2.0)
     cas=B();cas.sph(.116,(0,.008,.012),cm_y,(1.02,1.16,.76),4).cyl(.155,.014,(0,.028,-.026),cm_y,seg=36,r2=.148).box((.022,.23,.024),(0,.01,.095),cm_y,.008,seg=3).box((.068,.014,.082),(0,-.112,.038),red,.006);cas=cas.mesh('casco')
     for p_ in cas.polygons:p_.use_smooth=True
-    gor=B();gor.sph(.094,(0,.008,.006),cm_n,(.98,1.14,.74),4).box((.13,.085,.006),(0,-.125,-.014),cm_n,.003,(.15,0,0)).sph(.007,(0,.008,.076),cm_n,(1,1,.6),2);gor=gor.mesh('gorra')
+    gor=B()
+    gor.sph(.098,(0,.002,.006),cm_n,(1,1.15,.85),4)
+    gor.sph(.098,(0,.002,-.009),cm_n,(1.01,1.16,.19),4)
+    gor.sph(.007,(0,.002,.089),cm_n,(1,1,.6),2)
+    visor=bmesh.new()
+    strips=[]
+    for i in range(25):
+        x=i/12-1
+        y=-.099+.041*x*x
+        z=-.009-.021*x*x
+        strips.append([visor.verts.new((.088*x,y-d*(.083-.018*x*x),z-.012*d-h))
+                       for d,h in ((0,0),(1,0),(1,.005),(0,.005))])
+    for a,b in zip(strips,strips[1:]):
+        for j in range(4):visor.faces.new((a[j-1],a[j],b[j],b[j-1]))
+    visor.faces.new(strips[0][::-1]);visor.faces.new(strips[-1])
+    bmesh.ops.recalc_face_normals(visor,faces=list(visor.faces))
+    gor._add(visor,cm_n,Matrix(),True)
+    gor=gor.mesh('gorra')
     for p_ in gor.polygons:p_.use_smooth=True
     bol=B().box((.09,.30,.24),(.22,-.04,1.02),mat('satchel',(.06,.09,.15),.88),.025).box((.03,.04,.55),(.16,.02,1.28),blk,.008,(.25,0,0)).mesh('satchel')
     def viste(P,tipo,co,color,banda,tocado,bolsa=False):
@@ -652,9 +682,13 @@ def sitio(n,i,fr,pos,alto,giro=0,ancho=1,bucle=True):
 
 def fuego_():
     # Densidad calibrada para mostrar llamas naranjas vivas y humo turbulento con detalle interno
-    sim('hoguera',8,1.8,(16.0,1.35),(.04,.038,.036),1.6,.48)
-    sim('explosion',1,3.4,(44.0,1.35),(.045,.040,.038),1.25,.58)
-    sim('incendio',4,4.2,(24.0,.85),(.042,.038,.036),1.55,.52)
+    sim('hoguera',8,2.2,(12.0,1.18),(.05,.042,.034),1.65,.38)
+    sim('explosion',1,5.6,(26.0,1.13),(.057,.045,.036),1.38,.36)
+    sim('incendio',6,7.8,(16.0,.80),(.052,.047,.044),1.65,.35)
+    if 'incendio' in SIM:
+        for x in SIM['incendio'][4][4:]:
+            x.data.materials.clear()
+            x.data.materials.append(humo_mat('soot',10,None,(.038,.033,.031),aniso=.27))
 prueba('fuego',fuego_)
 
 # 120 chispas incandescentes para la explosion (08380)
@@ -684,7 +718,9 @@ def fire2(areas,t,k=1,smoke=1,seed=0,h=1.7,wind=(-.5,.25)):
         flash.data.energy=2800*min(1.4,A[5]*k)*(1+.22*math.sin(t*23)+.12*math.sin(t*41))
 
 nof0=mundo.nofire
-def nof2():nof0();quita_v()
+def nof2():
+    nof0();quita_v()
+    flash.data.shadow_soft_size=.45
 
 # Borrar DE VERDAD las 90 esferas grises del wreck (smk / smk.001 / smk.002!)
 wr_obj=D.objects.get('wreck')
@@ -705,12 +741,21 @@ def boom2(t,c=(2.4,0,3.4)):
     for x in mundo.EX:x[0].location=(0,0,-90)
     mundo.ring.location=(0,0,-90)
     if t>=0:
-        flash.location=(c[0],c[1]-2.4,4.4);flash.data.energy=95000*math.exp(-t*2.1);flash.data.shadow_soft_size=2.2
-        if'explosion'in SIM:sitio('explosion',0,t*26+2,(c[0],c[1],.25),18.0,0,1.12,False)
+        flash.location=(c[0],c[1]-2.4,4.4)
+        flash.data.energy=125000*math.exp(-t*7)+26000*math.exp(-t*1.6)
+        flash.data.shadow_soft_size=2.2
+        if 'explosion' in SIM:
+            sitio('explosion',0,t*26+2,(c[0],c[1],.28),13.3,0,1.34,False)
+        if 'incendio' in SIM and t>.06:
+            rise=ease((t-.06)/.88)
+            for i,side in enumerate((-1,1)):
+                sitio('incendio',4+i,12+int(t*24)+i*13,
+                      (c[0]+side*1.7+.9*t,c[1]+1.2,.7+1.6*rise),
+                      2+rise*(12+i*2),.6+side*.8,1.34,False)
         for o,d,v,a in SP_BOOM:
             u=max(0,t-a*.12)
-            p=V(c)+d*(v*u)-V((0,0,4.9*u*u))
-            if p.z<.05:p.z=-90
+            p=V(c)+d*(v*(1-math.exp(-1.6*u))/1.6)-V((0,0,4.9*u*u))
+            if p.z<.05 or u<=0 or u>.55+a*.95:p.z=-90
             o.location=p;o.rotation_euler=d.to_track_quat('X','Z').to_euler();sc=clamp(1.2-u*.7,.2,1.3);o.scale=(sc*2.2,sc,sc)
 
 for w in(planos,escena,mundo):
@@ -723,6 +768,47 @@ for l in(key,fill,rim):l.data.energy*=.55
 # ---------- ajustes por fotograma
 fl_obj=D.objects.get('fl')
 fl_orig=fl_obj.data.materials[0]if fl_obj and fl_obj.data.materials else m_['floor']
+
+def reach_panel(rig,button,f):
+    root=WK[0][0]
+    root.location=(-1.51,-1.77,0)
+    root.rotation_euler=(0,0,.12)
+    press=ease((f-1637)/8)*ease((1669-f)/8)
+    reach=ease((f-1596)/41)*ease((1697-f)/28)
+    button.location.y+=.007*press
+    gira(rig,'head',RX(-.21)@RZ3(.15))
+    gira(rig,'upperarm_r',RX(-.05)@RY(-.46))
+    gira(rig,'lowerarm_r',RX(-.18))
+    gira(rig,'upperarm_l',RX(-1.18)@RY(.16))
+    gira(rig,'lowerarm_l',RX(-.35))
+    bones=rig.pose.bones
+    bpy.context.view_layer.update()
+    finger=[b for b in bones if 'index' in b.name.lower() and b.name.endswith('_l')]
+    hand=bones.get('hand_l')
+    if not hand:raise RuntimeError('Missing left hand in worker rig')
+    tip=max(finger,key=lambda b:(b.tail-hand.head).length) if finger else hand
+    target=rig.matrix_world.inverted()@(button.matrix_world@V((0,-.021,0))+
+            V((-.07,-.16,-.50))*(1-reach))
+    upper,lower=bones['upperarm_l'],bones['lowerarm_l']
+    shoulder=upper.head.copy()
+    a=(lower.head-shoulder).length
+    b=(tip.tail-lower.head).length
+    axis=(target-shoulder).normalized()
+    distance=clamp((target-shoulder).length,abs(a-b)+.0001,a+b-.0001)
+    along=(a*a-b*b+distance*distance)/(2*distance)
+    pole=V((.45,0,-1))
+    bend=(pole-axis*pole.dot(axis)).normalized()
+    elbow=shoulder+axis*along+bend*math.sqrt(max(0,a*a-along*along))
+    for bone,end,goal in ((upper,lower,elbow),(lower,tip,target)):
+        start=bone.head.copy()
+        vec=(end.head if bone==upper else end.tail)-start
+        rot=vec.rotation_difference(goal-start).to_matrix().to_4x4()
+        bone.matrix=Matrix.Translation(start)@rot@Matrix.Translation(-start)@bone.matrix
+        bpy.context.view_layer.update()
+    gap=(rig.matrix_world.to_3x3()@(target-tip.tail)).length
+    print('R contact_mm',f,round(gap*1000,2),tip.name,flush=True)
+    if press>.95 and (not finger or gap>.008):aviso('contact',f,gap)
+    look((-3.44+.25*reach,-3.23,2.09),(-1.68,-1.39,1.79),49,4)
 
 def dentro(f=0):
     es_macro=(not COL['SOLA'].hide_render)or(not COL['CAPAS'].hide_render)
@@ -745,10 +831,12 @@ def dentro(f=0):
             tapa=(dist<16.0)or(cp.y<-7.0 and rel.z<0 and -rel.z<28.0 and abs(rel.x)<-rel.z*.95+8.5)
             o.hide_render=tapa
     # 01650 c_lever: mano izquierda del operario pulsando directamente el boton verde PACKER
+    button=D.objects['packer_green']
+    button.location=(-1.75,-1.315,1.93-3.45)
     if 1583<=f<1698 and GENTE.get(WK[0][0].name):
-        a_=GENTE[WK[0][0].name];WK[0][0].location=(-1.60,-1.76,0);WK[0][0].rotation_euler=(0,0,.26)
-        gira(a_,'upperarm_l',RX(-1.18)@RY(.16));gira(a_,'lowerarm_l',RX(-.35))
-        gira(a_,'upperarm_r',RX(-.05)@RY(-.46));gira(a_,'lowerarm_r',RX(-.18))
+        reach_panel(GENTE[WK[0][0].name],button,f)
+    if 7464<=f<7586 and 'incendio' in SIM:
+        sitio('incendio',4,f+33,(1.6,.6,3.55),9.2,pi+.35,1.14,True)
     # 06288 a_smoke: humo negro + llamas visibles saliendo de la tolva + postura natural cautelosa
     if 6166<=f<6308:
         if'incendio'in SIM:sitio('incendio',0,f+21,(-1.35,0,1.55),6.4,pi,.92,True)
@@ -774,6 +862,13 @@ def dentro(f=0):
             sitio('hoguera',1,f+37,(2.35,.15,3.55),2.0,2.1,1.15,True)
         flash.location=(1.6,-1.6,4.2);flash.data.energy=5200
     # 08380 a_boom: exposicion dramatica + bomberos agachados cubriendose
+    if 142<=f<205 or 8340<=f<8400:
+        intro=f<205
+        elapsed=(f-(142 if intro else 8340))/24-(.45 if intro else .5)
+        lift=ease((elapsed+.1)/.82)
+        look((-18,-15,3.4) if intro else (-24,-15,4.2),
+             (1.5,0,3.4+3.1*lift),27 if intro else 30,10,
+             .19*math.exp(-max(0,elapsed)*3)*(elapsed>0),f)
     if 8340<=f<8400:
         bg.inputs[1].default_value=.34;sun.data.energy=.9
         for i,P in enumerate(FF+PO):
@@ -805,8 +900,19 @@ def key_mov(fr):
         o.keyframe_insert('location',frame=fr);o.keyframe_insert('rotation_euler',frame=fr)
 
 for f in map(int,AR[2].split(',')):
-    if f>0:
+    start=next(a for _,a,b in TM if a<=f<b)
+    S.render.use_motion_blur=f>start
+    for obj in [T.root,mundo.FE,mundo.CMP,cam]+[x[0] for x in mundo.DB]+list(mundo.TANK)+[x[0] for x in SP_BOOM]:
+        if obj.animation_data:
+            action=obj.animation_data.action
+            obj.animation_data_clear()
+            if action and action.users==0:D.actions.remove(action)
+    if f>start:
         S.frame_set(f-1);upd(f-1);dentro(f-1);key_mov(f-1)
     S.frame_set(f);upd(f);dentro(f);key_mov(f)
+    fx=not COL['FX'].hide_render
+    ee.volumetric_tile_size='2' if fx else '4'
+    ee.volumetric_samples=96 if fx else 64
+    ee.volumetric_end=56 if fx else 70
     t=time.time();S.render.filepath=OUT+'/%05d.png'%f
     bpy.ops.render.render(write_still=True);print('R',MOTOR,SPP,f,round(time.time()-t,1),flush=True)

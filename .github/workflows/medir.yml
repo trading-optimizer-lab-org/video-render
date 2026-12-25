@@ -1,0 +1,54 @@
+name: medir
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  B: https://download.blender.org/release/Blender5.3
+  FR: '36,100,170,260,440,650,900,1000'
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [ajustes1, ajustes2, doble]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; which ffmpeg || echo "sin ffmpeg"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Medir
+        env:
+          K: ${{ matrix.k }}
+        run: |
+          BL="$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P escena.py --"
+          G='^(C |OBJ)|rror'
+          if [ "$K" != doble ]; then
+            CFG="base:16:1:2:1:100,m8:8:1:2:1:100,sinrayos:16:0:2:1:100,rayos4:16:1:4:1:100,sombra:16:1:2:0.5:100,p720:16:1:2:1:67,combo:8:1:4:0.5:100,base2:16:1:2:1:100" $BL out 0 1 $FR 2>&1 | grep -E "$G"
+          else
+            CFG="uno:16:1:2:1:100" $BL out 0 1 $FR 2>&1 | grep -E "$G"
+            S0=$(date +%s)
+            (CFG="dosA:16:1:2:1:100" $BL outa 0 1 $FR 2>&1 | grep -E "$G") & (CFG="dosB:16:1:2:1:100" $BL outb 0 1 $FR 2>&1 | grep -E "$G") & wait
+            echo "C pared $(( $(date +%s)-S0 ))"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.k == 'ajustes1'
+        with: {name: ajustes, path: out, retention-days: 3, compression-level: 0}
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          nproc
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 >/dev/null
+          cd "$RUNNER_TEMP"; curl -fsSLO $B/blender-5.3.1-linux-x64.tar.xz
+          curl -fsSL $B/blender-5.3.1.sha256 | grep 'linux-x64.tar.xz' | sha256sum -c
+          mkdir b && tar xJf blender-5.3.1-linux-x64.tar.xz -C b --strip-components 1
+      - env: {LIBGL_ALWAYS_SOFTWARE: '1'}
+        run: timeout 420 xvfb-run -a "$RUNNER_TEMP/b/blender" -b --factory-startup --gpu-backend opengl -P escena.py -- out 0 1 100,101,650 2>&1 | grep --line-buffered -E '^(T |OBJ)|rror' || true

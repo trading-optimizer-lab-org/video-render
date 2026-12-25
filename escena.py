@@ -228,5 +228,13 @@ S.render.engine='BLENDER_EEVEE';ee=S.eevee;ee.taa_render_samples=int(os.environ.
 S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;S.render.image_settings.file_format='JPEG';S.render.image_settings.quality=95
 total=int(CUT[-1]*FPS);fr=[int(x)for x in A[3].split(',')]if len(A)>3 else range(K0,total,KN)
 os.makedirs(out,exist_ok=True);print('OBJ',len(C.objects),'FR',len(fr),round(time.time()-t0,1),flush=True)
+# comparativa de ajustes: CFG="nombre:muestras:rayos:escala_rayos:sombras:porcentaje,..."
+if os.environ.get('CFG'):
+    for q in os.environ['CFG'].split(','):
+        nm,sp,rt,rs_,sh,pc=q.split(':');ee.taa_render_samples=int(sp);ee.use_raytracing=rt=='1';ee.ray_tracing_options.resolution_scale=rs_;ee.shadow_resolution_scale=float(sh);S.render.resolution_percentage=int(pc)
+        upd(fr[0]);S.render.filepath=H+out+'/x.jpg';bpy.ops.render.render(write_still=True)
+        for f in fr:
+            upd(f);S.render.filepath=H+out+'/%s_%05d.jpg'%(nm,f);a=time.time();bpy.ops.render.render(write_still=True);print('C',nm,f,round(time.time()-a,2),flush=True)
+    sys.exit(0)
 for f in fr:
     upd(f);S.render.filepath=H+out+'/%05d.jpg'%f;a=time.time();bpy.ops.render.render(write_still=True);print('T',f,round(time.time()-a,2),flush=True)

@@ -249,16 +249,18 @@ if os.environ.get('PERFIL'):
         for f in fr:
             upd(f);S.render.filepath=H+out+'/%s_%05d.jpg'%(nm,f);t1=time.time();bpy.ops.render.render(write_still=True);print('P',nm,f,round(time.time()-t1,3),flush=True)
     sys.exit(0)
-# VIDEO="inicio:fin": entrega ese tramo seguido como un solo MP4
+# VIDEO="0:60,60:120": entrega cada tramo como un MP4
 if os.environ.get('VIDEO'):
-    a,b=map(int,os.environ['VIDEO'].split(':'));I=S.render.image_settings;I.media_type='VIDEO';I.file_format='FFMPEG'
+    I=S.render.image_settings;I.media_type='VIDEO';I.file_format='FFMPEG'
     F=S.render.ffmpeg;F.format='MPEG4';F.codec='H264';F.constant_rate_factor='PERC_LOSSLESS';F.ffmpeg_preset='GOOD';F.gopsize=24;F.audio_codec='NONE'
-    S.render.fps=FPS;S.frame_start=a;S.frame_end=b-1;S.render.use_file_extension=False;S.render.filepath=H+out+'/%05d.mp4'%a
+    S.render.fps=FPS;S.render.use_file_extension=False
     tv=[time.time()]
     def pre(sc,*_):upd(sc.frame_current)
     def post(sc,*_):print('T',sc.frame_current,round(time.time()-tv[0],2),flush=True);tv[0]=time.time()
     bpy.app.handlers.frame_change_pre.append(pre);bpy.app.handlers.render_post.append(post)
-    bpy.ops.render.render(animation=True);sys.exit(0)
+    for q in os.environ['VIDEO'].split(','):
+        a,b=map(int,q.split(':'));S.frame_start=a;S.frame_end=b-1;S.render.filepath=H+out+'/%05d.mp4'%a;bpy.ops.render.render(animation=True)
+    sys.exit(0)
 # comparativa de ajustes: CFG="nombre:muestras:rayos:escala_rayos:sombras:porcentaje,..."
 if os.environ.get('CFG'):
     for q in os.environ['CFG'].split(','):

@@ -227,7 +227,7 @@ def upd(f):
             if fall>.6 and r==0:m=one;z=.93+.25*ease((fall-.6)/.6)
             if o.material_slots[0].material!=m:o.material_slots[0].material=m
             o.location.z=z
-        z=ease(p);look((GX+1.5-3*z,-19+1.5*z,15.5-1.2*z),(GX,-.6,0),36,11)
+        z=ease(p);look((GX+1.5-3*z,-19+1.5*z,15.5-1.2*z),(GX,1.0,0),30,11)
     if n==7:h=belt(u+2);q=ease((u-1)/7);look(h+Vector((2.0+3.2*q,-3.4-3.6*q,1.0+2.9*q)),h+Vector((-.4*q,.6*q,.1+.7*q)),36-6*q,2)
 S.render.resolution_x,S.render.resolution_y=1920,1080;S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=.25
 S.render.engine='BLENDER_EEVEE';ee=S.eevee;ee.taa_render_samples=int(os.environ.get('SPP','16'));ee.use_raytracing=True

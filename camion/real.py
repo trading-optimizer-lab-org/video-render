@@ -626,7 +626,7 @@ def nof2():nof0();quita_v()
 # Limpiar las 90 bolas grises del wreck (chasis quemado limpio y carbonizado)
 wr_obj=D.objects.get('wreck')
 if wr_obj and wr_obj.type=='MESH':
-    bm=bmesh.new();bm.from_mesh(wr_obj.data);si=list(wr_obj.data.materials).index(m_['smk'])if m_['smk']in wr_obj.data.materials else -1
+    bm=bmesh.new();bm.from_mesh(wr_obj.data);mats=list(wr_obj.data.materials);si=mats.index(m_['smk'])if m_['smk']in mats else -1
     if si>=0:
         bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.material_index==si and f.calc_center_median().x<5.5],context='FACES')
         bm.to_mesh(wr_obj.data)

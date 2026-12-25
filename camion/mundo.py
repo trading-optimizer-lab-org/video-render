@@ -22,8 +22,15 @@ for k in range(-8,9):
     b=B();b.box((3.2,6.4,.06),(k*15+6.8,10.6,.0),conc,0).box((3.2,6.4,.06),(k*15-3.4,-10.6,0),conc,0).box((1.2,3,.05),(k*15,9,0),conc,0).obj('dr','CALLE')
     inst(GAR,'CALLE',None,(k*15+7.4,15.6,0))
 def tree(m):
-    b=B();b.cyl(.16,2.6,(0,0,1.3),wood,seg=10,r2=.1);r_=random.Random(3)
-    for _ in range(9):b.sph(r_.uniform(.7,1.15),(r_.uniform(-1,1),r_.uniform(-1,1),r_.uniform(2.6,4.6)),m,(1,1,.9),3,.09,r_)
+    # Arbol pelado de invierno (diciembre): tronco y ramas sin hojas
+    b=B();b.cyl(.15,2.7,(0,0,1.35),wood,seg=10,r2=.08);r_=random.Random(3)
+    for k in range(12):
+        ang=k*2*pi/12+r_.uniform(-.2,.2);tilt=r_.uniform(.35,.85);L=r_.uniform(1.4,2.6);z0=r_.uniform(2.1,3.2)
+        cx,cy,cz=math.cos(ang)*math.sin(tilt)*L*.5,math.sin(ang)*math.sin(tilt)*L*.5,z0+math.cos(tilt)*L*.5
+        b.cyl(.055,L,(cx,cy,cz),wood,(-math.sin(ang)*tilt,math.cos(ang)*tilt,0),seg=6,r2=.015)
+        for j in(-1,1):
+            a2=ang+j*.45;t2=tilt+.32;L2=L*.55
+            b.cyl(.022,L2,(cx*1.5+math.cos(a2)*L2*.35,cy*1.5+math.sin(a2)*L2*.35,cz+L2*.28),wood,(-math.sin(a2)*t2,math.cos(a2)*t2,0),seg=5,r2=.008)
     return b.mesh('tree')
 TR=[tree(leaf),tree(leaf2),tree(leaf)]
 for k in range(-16,17):
@@ -59,7 +66,7 @@ def drop_(m):
     for v in me.vertices:
         if v.co.z>0:k=v.co.z/.5;v.co.x*=1-k*.85;v.co.y*=1-k*.85;v.co.z*=2.1
     return me
-FM=[drop_(F1),drop_(F2),drop_(F3)];PM=[B().sph(.5,(0,0,0),m,(1,1,1),3,.06).mesh('puff')for m in(smk,smk2,F1,F2,F3)]
+FM=[drop_(F1),drop_(F2),drop_(F3)];PM=[B().sph(.5,(0,0,0),m,(1.15,.95,.88),3,.18).mesh('puff')for m in(smk,smk2,F1,F2,F3)]
 FL=[(inst(FM[i%3],'FX'),q.random(),q.random(),q.random(),q.random(),i%3)for i in range(170)];SK=[(inst(PM[0 if i%3 else 1],'FX'),q.random(),q.random(),q.random(),q.random())for i in range(110)]
 def fire(areas,t,k=1,smoke=1,seed=0,h=1.7,wind=(-.5,.25)):
     """areas: lista de (x0,x1,y0,y1,z,peso)"""

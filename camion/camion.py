@@ -119,7 +119,7 @@ class Truck:
 def items():
     L=[];q=random.Random(5)
     for m in(bagk,bagk,bagw,bagk):
-        b=B();b.sph(.24,(0,0,0),m,(1,1,.85),3,.05,q).cyl(.05,.12,(0,0,.23),m,seg=8,r2=.09);L.append(b.mesh('bag'))
+        b=B();b.sph(.24,(0,0,0),m,(1.08,.92,.76),3,.16,q).cyl(.05,.12,(0,0,.21),m,seg=8,r2=.09);L.append(b.mesh('bag'))
     for m,z in((card,(.42,.32,.24)),(card2,(.36,.36,.10)),(card,(.55,.4,.05)),(wht,(.3,.2,.08)),(pred,(.22,.07,.32)),(pblue,(.24,.08,.30))):
         b=B();b.box(z,(0,0,0),m,.008)
         if m in(card,card2):b.box((z[0]*1.004,.05,z[2]*1.01),(0,0,0),paper,0)

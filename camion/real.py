@@ -1,4 +1,4 @@
-# Capa realista v6. La escena se evalúa por fotograma, incluso en pruebas no consecutivas.
+# Capa realista v7. La escena se evalúa por fotograma, incluso en pruebas no consecutivas.
 # Uso: blender -b -P real.py -- <activos> <salida> <fotogramas>
 import sys,os,time,json,math,glob,random
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -174,7 +174,7 @@ prueba('casas',casas)
 def arboles():
     H=[carga(PH+'/%s.glb'%n,alto=a)for n,a in(('oak-tree',7.8),('autumn-maple',6.8),('birch-tree',8.4))]
     distant=H.copy()
-    for idx,name,height in ((1,'jacaranda_tree',7.4),(2,'island_tree_02',8.1)):
+    for idx,name,height in ((1,'island_tree_02',7.8),):
         path=os.path.join(PH,name,name+'.gltf')
         if not os.path.isfile(path):
             aviso('tree missing',name)
@@ -187,7 +187,7 @@ def arboles():
     for a,b_ in zip(mundo.TR,H):
         for obj in D.objects:
             if obj.type=='MESH' and obj.data==a:
-                obj.data=b_ if abs(obj.location.x)<30 else distant[0]
+                obj.data=b_ if abs(obj.location.x)<23 else distant[0]
         for x in b_.materials:
             if x and x.node_tree and any(node.type=='BSDF_PRINCIPLED' for node in x.node_tree.nodes) and ('Lea'in x.name or'leaf'in x.name.lower()):
                 t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=.90 if b_==H[1]else .74;h.inputs['Value'].default_value=.58 if b_==H[1]else .76;o_=ent(t,I['Base Color'])
@@ -343,15 +343,25 @@ def camion_():
     CNG_CAGE=cg.obj('cng_cage','T',T.root)
     bx=B();z=-3.45;gv=mat('btn_g',(.04,.32,.10),.35,.05)
     bx.box((.34,.11,.48),(-1.75,-1.24,1.85+z),dsteel,.018)
-    bx.box((.30,.04,.44),(-1.75,-1.28,1.85+z),mat('nema',(.55,.36,.03),.42,.3),.01)
+    enamel=mat('nema',(.64,.36,.016),.36,.27,bump=.04,bs=260)
+    mugre(enamel,.52,(.13,.061,.012),1.85)
+    bx.box((.30,.04,.44),(-1.75,-1.28,1.85+z),enamel,.009,seg=6)
+    for px in (-1.875,-1.625):
+        for pz in (1.66,2.04):
+            bx.cyl(.010,.004,(px,-1.301,pz+z),dsteel,(pi/2,0,0),32)
+            bx.cyl(.007,.006,(px,-1.305,pz+z),steel,(pi/2,0,0),6)
+            for angle in (.35,.35+pi/2):
+                bx.box((.009,.001,.0017),(px,-1.308,pz+z),blk,0,(0,angle,0))
     bx.cyl(.014,.65,(-1.75,-1.24,2.40+z),dsteel,(0,0,0),10)
     for i,(cm_,rad)in enumerate(((red,.024),(gv,.022),(blk,.022))):
         px=-1.83+i*.08
-        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),32)
+        bx.cyl(.035,.008,(px,-1.302,1.93+z),rub,(pi/2,0,0),48)
+        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),48)
+        bx.cyl(.026,.004,(px,-1.312,1.93+z),rub,(pi/2,0,0),48)
         if i==1:
             B().cyl(rad,.035,(0,0,0),cm_,(pi/2,0,0),32).obj('packer_green','T_near',T.tail)
         else:bx.cyl(rad,.035,(px,-1.315,1.93+z),cm_,(pi/2,0,0),32)
-    bx.box((.22,.015,.09),(-1.75,-1.30,1.72+z),wht,.003)
+    bx.box((.22,.015,.070),(-1.75,-1.30,1.72+z),wht,.003)
     bx.obj('nema_box','T_near',T.tail)
     base(paint)[1]['Coat Weight'].default_value=.20
 
@@ -374,6 +384,8 @@ def rotulos_():
     rotulo('STOPS FREQUENTLY',.095,w,'T',T.tail,(-1.56,0,-.45),(pi/2-e,0,-pi/2))
     rotulo('417-LFD',.085,bl,'T',T.tail,(-2.092,-.55,.90-3.45),(pi/2,0,-pi/2))
     rotulo('PACKER',.036,n,'T_near',T.tail,(-1.75,-1.312,1.71-3.45),(pi/2,0,0))
+    for i,word in enumerate(('STOP','START','RESET')):
+        rotulo(word,.014,n,'T_near',T.tail,(-1.83+i*.08,-1.302,1.863-3.45),(pi/2,0,0))
     rotulo('CNG',.14,w,'T_cov',T.root,(1.15,-1.182,3.74),(pi/2,0,0))
     rotulo('CNG',.14,w,'T_cov',T.root,(1.15,1.182,3.74),(pi/2,0,pi))
 prueba('camion',camion_);prueba('rotulos',rotulos_)
@@ -745,6 +757,22 @@ def boom2(t,c=(2.4,0,3.4)):
     for x in mundo.EX:x[0].location=(0,0,-90)
     mundo.ring.location=(0,0,-90)
     if t>=0:
+        # La chapa fina pierde velocidad antes que los fragmentos pesados.
+        for j,(obj,direction,mass,spin) in enumerate(mundo.DB):
+            size=.16+.64*mass**3
+            obj.scale=(size,size*(.50+.50*spin),size)
+            lag=.11*spin
+            age=max(0,t-lag)
+            drag=.36+1.6*(1-mass)
+            travel=-math.expm1(-drag*age)/drag
+            v=direction*(8+18*spin)
+            v.z=abs(v.z)*.62+3+6*mass
+            pos=V(c)+v*travel
+            pos.z-=9.81*(age-travel)/drag
+            if age==0:obj.scale=(.001,)*3
+            if pos.z<.05:pos.z=.05
+            obj.location=pos
+            obj.rotation_euler=(j+travel*13*spin,j*.73+travel*9*mass,travel*5)
         flash.location=(c[0],c[1]-2.4,4.4)
         flash.data.energy=125000*math.exp(-t*7)+26000*math.exp(-t*1.6)
         flash.data.shadow_soft_size=2.2
@@ -822,7 +850,7 @@ def reach_panel(rig,button,f):
     gap=(rig.matrix_world.to_3x3()@(target-tip.tail)).length
     print('R contact_mm',f,round(gap*1000,2),tip.name,flush=True)
     if press>.95 and (not finger or gap>.008):aviso('contact',f,gap)
-    look((-3.28+.18*ease((f-1583)/115),-3.23,2.09),(-1.68,-1.39,1.79),49,4)
+    look((-2.34+.09*ease((f-1583)/115),-2.41,2.045),(-1.714,-1.34,1.871),53,3.8)
 
 def dentro(f=0):
     es_macro=(not COL['SOLA'].hide_render)or(not COL['CAPAS'].hide_render)
@@ -926,7 +954,7 @@ for f in map(int,AR[2].split(',')):
         S.frame_set(f-1);upd(f-1);dentro(f-1);key_mov(f-1)
     S.frame_set(f);upd(f);dentro(f);key_mov(f)
     fx=not COL['FX'].hide_render
-    ee.volumetric_tile_size='2' if fx and rx>=1280 else '4'
+    ee.volumetric_tile_size='2' if fx and rx>=1280 and (8340<=f<8460 or 142<=f<205) else '4'
     ee.volumetric_samples=96 if fx and rx>=1280 else 64
     ee.volumetric_end=56 if fx else 70
     t=time.time();S.render.filepath=OUT+'/%05d.png'%f

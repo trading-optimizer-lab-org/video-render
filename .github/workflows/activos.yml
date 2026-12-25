@@ -1,0 +1,22 @@
+name: activos
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  junta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar
+        run: |
+          sudo apt-get install -y -qq libarchive-tools >/dev/null
+          python3 activos/junta.py
+      - name: Guardar
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          tar cf ph.tar ph
+          for d in vdb/*/; do n=$(basename "$d"); mkdir -p s/$n; find "$d" -name '*.vdb' -exec mv {} s/$n/ \;; [ -n "$(ls s/$n)" ] && tar cf vdb_$n.tar -C s $n; done
+          ls -la *.tar
+          gh release view activos >/dev/null 2>&1 || gh release create activos -t "Render assets" -n "$(cat ph/CREDITS.txt)"
+          find . -maxdepth 1 -name '*.tar' -size -1990M -exec gh release upload activos --clobber {} +

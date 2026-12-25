@@ -30,8 +30,29 @@ jobs:
           set -o pipefail
           mkdir -p out act/vdb; U="https://github.com/$GITHUB_REPOSITORY/releases/download/activos"
           curl -fsSL --retry 3 $U/ph.tar | tar x -C act & for n in hoguera explosion incendio; do curl -fsSL --retry 3 $U/vdb_$n.tar | tar x -C act/vdb & done; curl -fsSL --retry 3 $U/extra.tar | tar x -C act & for n in personas.blend autoshop4k.hdr; do curl -fsSL --retry 3 -o act/$n $U/$n & done; wait
-          IFS=: read -r MOTOR SPP FR <<< "$CASO"; export MOTOR SPP
+          IFS=: read -r MOTOR SPP FR MODE <<< "$CASO"; export MOTOR SPP
+          if [[ "$MODE" == motion ]]; then
+            [[ "$FR" =~ ^(1610|8350)$ ]] || exit 2
+            export RES=768x432
+            FIRST=$FR
+            FR=$(seq "$FIRST" 3 "$((FIRST+45))" | paste -sd, -)
+          fi
           "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P camion/real.py -- "$PWD/act" "$PWD/out" "$FR" 2>&1 | grep -aE -A12 '^(R |OBJ|AVISO|VDB|CAJA|SOL)|rror|Traceback' | grep -avE '^--|Fra:|INFO'
+      - name: Motion regression preview
+        if: endsWith(matrix.c, ':motion')
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            python3 -m venv "$RUNNER_TEMP/encoder"
+            source "$RUNNER_TEMP/encoder/bin/activate"
+            python -m pip install --only-binary=:all: imageio-ffmpeg==0.6.0
+            encoder=$(python -c 'import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())')
+          else
+            encoder=ffmpeg
+          fi
+          frames=(out/*.png)
+          [[ ${#frames[@]} == 16 ]]
+          "$encoder" -v error -framerate 8 -pattern_type glob -i 'out/*.png' -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart out/test.mp4
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'f-${{ strategy.job-index }}', path: out, retention-days: 3}

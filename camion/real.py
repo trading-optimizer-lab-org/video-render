@@ -1,4 +1,4 @@
-# Capa realista v5. La escena se evalúa por fotograma, incluso en pruebas no consecutivas.
+# Capa realista v6. La escena se evalúa por fotograma, incluso en pruebas no consecutivas.
 # Uso: blender -b -P real.py -- <activos> <salida> <fotogramas>
 import sys,os,time,json,math,glob,random
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -173,6 +173,7 @@ prueba('casas',casas)
 
 def arboles():
     H=[carga(PH+'/%s.glb'%n,alto=a)for n,a in(('oak-tree',7.8),('autumn-maple',6.8),('birch-tree',8.4))]
+    distant=H.copy()
     for idx,name,height in ((1,'jacaranda_tree',7.4),(2,'island_tree_02',8.1)):
         path=os.path.join(PH,name,name+'.gltf')
         if not os.path.isfile(path):
@@ -184,13 +185,16 @@ def arboles():
             H[idx]=tree_mesh
         except Exception as exc:aviso('tree',name,str(exc))
     for a,b_ in zip(mundo.TR,H):
-        pon([a],b_)
+        for obj in D.objects:
+            if obj.type=='MESH' and obj.data==a:
+                obj.data=b_ if abs(obj.location.x)<30 else distant[0]
         for x in b_.materials:
             if x and x.node_tree and any(node.type=='BSDF_PRINCIPLED' for node in x.node_tree.nodes) and ('Lea'in x.name or'leaf'in x.name.lower()):
                 t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=.90 if b_==H[1]else .74;h.inputs['Value'].default_value=.58 if b_==H[1]else .76;o_=ent(t,I['Base Color'])
                 if hasattr(o_,'is_output'):t.links.new(o_,h.inputs['Color']);pega(t,h.outputs[0],I['Base Color'])
                 I['Roughness'].default_value=.62
                 if'Subsurface Weight'in I:I['Subsurface Weight'].default_value=.18
+    H=distant
     q_=random.Random(21)
     for k in range(-9,11):
         o=inst(H[k%3],'CALLE',None,(k*11+3,-26-q_.uniform(0,4),0));sc=q_.uniform(1.0,1.45);o.scale=(sc,sc,sc);o.rotation_euler=(0,0,q_.uniform(0,6))
@@ -683,12 +687,12 @@ def sitio(n,i,fr,pos,alto,giro=0,ancho=1,bucle=True):
 def fuego_():
     # Densidad calibrada para mostrar llamas naranjas vivas y humo turbulento con detalle interno
     sim('hoguera',8,2.2,(12.0,1.18),(.05,.042,.034),1.65,.38)
-    sim('explosion',1,5.6,(26.0,1.13),(.057,.045,.036),1.38,.36)
+    sim('explosion',1,4.7,(32.0,1.16),(.057,.045,.036),1.38,.36)
     sim('incendio',6,7.8,(16.0,.80),(.052,.047,.044),1.65,.35)
     if 'incendio' in SIM:
         for x in SIM['incendio'][4][4:]:
             x.data.materials.clear()
-            x.data.materials.append(humo_mat('soot',10,None,(.038,.033,.031),aniso=.27))
+            x.data.materials.append(humo_mat('soot',6.2,None,(.058,.053,.051),aniso=.27))
 prueba('fuego',fuego_)
 
 # 120 chispas incandescentes para la explosion (08380)
@@ -748,10 +752,9 @@ def boom2(t,c=(2.4,0,3.4)):
             sitio('explosion',0,t*26+2,(c[0],c[1],.28),13.3,0,1.34,False)
         if 'incendio' in SIM and t>.06:
             rise=ease((t-.06)/.88)
-            for i,side in enumerate((-1,1)):
-                sitio('incendio',4+i,12+int(t*24)+i*13,
-                      (c[0]+side*1.7+.9*t,c[1]+1.2,.7+1.6*rise),
-                      2+rise*(12+i*2),.6+side*.8,1.34,False)
+            sitio('incendio',4,24+int(t*24),
+                  (c[0]+.85*t,c[1]+.9,1.1+3.1*rise),
+                  2+rise*11.8,pi+.21,.76,False)
         for o,d,v,a in SP_BOOM:
             u=max(0,t-a*.12)
             p=V(c)+d*(v*(1-math.exp(-1.6*u))/1.6)-V((0,0,4.9*u*u))
@@ -769,12 +772,23 @@ for l in(key,fill,rim):l.data.energy*=.55
 fl_obj=D.objects.get('fl')
 fl_orig=fl_obj.data.materials[0]if fl_obj and fl_obj.data.materials else m_['floor']
 
+def curl_hand(rig,amount):
+    bones=rig.pose.bones
+    index=bones.get('index_01_l')
+    pinky=bones.get('pinky_01_l')
+    if not index or not pinky:return
+    axis=(pinky.bone.head_local-index.bone.head_local).normalized()
+    for name,bias in (('middle',.86),('ring',1),('pinky',1.08)):
+        for i,angle in enumerate((.76,1.17,.54),1):
+            gira(rig,f'{name}_{i:02}_l',Matrix.Rotation(angle*amount*bias,3,axis))
+
 def reach_panel(rig,button,f):
     root=WK[0][0]
     root.location=(-1.51,-1.77,0)
     root.rotation_euler=(0,0,.12)
-    press=ease((f-1637)/8)*ease((1669-f)/8)
-    reach=ease((f-1596)/41)*ease((1697-f)/28)
+    press=ease((f-1624)/7)*ease((1660-f)/9)
+    reach=ease((f-1591)/33)*ease((1692-f)/32)
+    curl_hand(rig,.48+.52*reach)
     button.location.y+=.007*press
     gira(rig,'head',RX(-.21)@RZ3(.15))
     gira(rig,'upperarm_r',RX(-.05)@RY(-.46))
@@ -808,7 +822,7 @@ def reach_panel(rig,button,f):
     gap=(rig.matrix_world.to_3x3()@(target-tip.tail)).length
     print('R contact_mm',f,round(gap*1000,2),tip.name,flush=True)
     if press>.95 and (not finger or gap>.008):aviso('contact',f,gap)
-    look((-3.44+.25*reach,-3.23,2.09),(-1.68,-1.39,1.79),49,4)
+    look((-3.28+.18*ease((f-1583)/115),-3.23,2.09),(-1.68,-1.39,1.79),49,4)
 
 def dentro(f=0):
     es_macro=(not COL['SOLA'].hide_render)or(not COL['CAPAS'].hide_render)
@@ -833,6 +847,7 @@ def dentro(f=0):
     # 01650 c_lever: mano izquierda del operario pulsando directamente el boton verde PACKER
     button=D.objects['packer_green']
     button.location=(-1.75,-1.315,1.93-3.45)
+    if not 1583<=f<1698 and WK[0][0].name in GENTE:curl_hand(GENTE[WK[0][0].name],0)
     if 1583<=f<1698 and GENTE.get(WK[0][0].name):
         reach_panel(GENTE[WK[0][0].name],button,f)
     if 7464<=f<7586 and 'incendio' in SIM:
@@ -911,8 +926,8 @@ for f in map(int,AR[2].split(',')):
         S.frame_set(f-1);upd(f-1);dentro(f-1);key_mov(f-1)
     S.frame_set(f);upd(f);dentro(f);key_mov(f)
     fx=not COL['FX'].hide_render
-    ee.volumetric_tile_size='2' if fx else '4'
-    ee.volumetric_samples=96 if fx else 64
+    ee.volumetric_tile_size='2' if fx and rx>=1280 else '4'
+    ee.volumetric_samples=96 if fx and rx>=1280 else 64
     ee.volumetric_end=56 if fx else 70
     t=time.time();S.render.filepath=OUT+'/%05d.png'%f
     bpy.ops.render.render(write_still=True);print('R',MOTOR,SPP,f,round(time.time()-t,1),flush=True)

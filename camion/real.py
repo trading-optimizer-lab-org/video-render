@@ -1,4 +1,4 @@
-# Capa realista v2: modelos PBR, entorno cerrado, humanos naturales, fuego/humo fisico, estudio macro y Cycles Metal.
+# Capa realista v3: fuego/humo fisico sin blobs, calle cerrada sin tapar camara, rotulos limpios, humanos sin clipping, estudio macro puro y vertedero sin costuras.
 # Uso: blender -b -P real.py -- <activos> <salida> <fotogramas>
 import sys,os,time,json,math,glob,random
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -7,7 +7,7 @@ import numpy as np
 AR=sys.argv[sys.argv.index('--')+1:];PH=AR[0]+'/ph';VD=AR[0]+'/vdb';OUT=os.path.abspath(AR[1]);os.makedirs(OUT,exist_ok=True)
 def aviso(*a):print('AVISO',*a,flush=True)
 
-# ---------- utilidades de mallas y nodos
+# ---------- utilidades
 def carga(p,M=Matrix(),alto=None,ancho=None,quita=None):
     A=set(D.objects);bpy.ops.import_scene.gltf(filepath=p);N=[o for o in D.objects if o not in A];bpy.context.view_layer.update()
     L=[o for o in N if o.type=='MESH' and not(quita and quita(o.name))];T_=[(o,o.matrix_world.copy())for o in L];ms=[]
@@ -89,29 +89,41 @@ def prueba(n,f):
     try:f()
     except Exception:import traceback;aviso(n,traceback.format_exc()[-420:])
 
-# ---------- suelos y entorno urbano cerrado
+# ---------- suelos, vertedero sin costura ni basura flotante y entorno urbano cerrado
 def suelos():
-    tex(m_['asph'],'asphalt_02',3.2,osc=.58);tex(m_['conc'],'concrete_pavement',2.6,osc=.88)
+    tex(m_['asph'],'asphalt_02',3.2,osc=.56);tex(m_['conc'],'concrete_pavement',2.6,osc=.86)
     tex(m_['grass'],'leafy_grass',2.2,tinte=(.68,.84,.46))
-    tex(m_['floor'],'concrete_floor_worn_001',3.5,osc=.75)
+    tex(m_['floor'],'concrete_floor_worn_001',3.5,osc=.72)
     base(m_['floor'])[1]['Emission Strength'].default_value=0;mugre(m_['line'],.9,(.06,.06,.06),50)
-    # Tierra del vertedero con textura PBR de barro/tierra + relieve fuerte
     if os.path.exists(PH+'/brown_mud_leaves_01_d.jpg'):
-        tex(m_['dirt'],'brown_mud_leaves_01',2.6,tinte=(.78,.68,.58),rel=1.4,osc=.72)
+        tex(m_['dirt'],'brown_mud_leaves_01',2.8,tinte=(.74,.62,.52),rel=1.5,osc=.68)
     else:
         mugre(m_['dirt'],1.2,(.09,.06,.04),40,rug=.95,fijo=True)
-    # Mas detalle micro-topografico en el terreno del vertedero (roderas y monticulos)
+    # Quitar el escalon recto artificial (camaf) en el vertedero
+    cf=D.objects.get('camaf')
+    if cf:cf.hide_render=True;cf.location.z=-90
+    # Terreno del vertedero con roderas profundas y monticulos organicos
     t_obj=D.objects.get('tierra')
     if t_obj and t_obj.type=='MESH':
         bm=bmesh.new();bm.from_mesh(t_obj.data)
         from mathutils import noise
         for v in bm.verts:
             p=v.co
-            rut=-.14*(math.exp(-((p.y-1.35)/.45)**2)+math.exp(-((p.y+1.35)/.45)**2)) if abs(p.y)<3.5 else 0
-            n1=noise.noise(V((p.x*.22,p.y*.22,1.3)))*.42+noise.noise(V((p.x*.85,p.y*.85,3.7)))*.11
-            v.co.z+=rut+n1*(.45 if abs(p.y)<3.2 else 1.0)
+            rut=-.18*(math.exp(-((p.y-1.35)/.42)**2)+math.exp(-((p.y+1.35)/.42)**2)) if abs(p.y)<3.8 else 0
+            n1=noise.noise(V((p.x*.20,p.y*.20,1.3)))*.45+noise.noise(V((p.x*.85,p.y*.85,3.7)))*.12
+            v.co.z+=rut+n1*(.42 if abs(p.y)<3.2 else 1.0)
         bm.to_mesh(t_obj.data);bm.free()
         for p_ in t_obj.data.polygons:p_.use_smooth=True
+        bpy.context.view_layer.update()
+        # Apoyar/semienterrar cada bolsa y caja del vertedero sobre la malla real de tierra (cero piezas flotantes)
+        mw=t_obj.matrix_world;mwi=mw.inverted()
+        for cn in('VERT','CAMA'):
+            if cn not in COL:continue
+            for o in COL[cn].objects:
+                if o==t_obj or o.name in('camaf','tierra')or o.type!='MESH':continue
+                p0=mwi@V((o.location.x,o.location.y,25.0))
+                hit,loc,_,_=t_obj.ray_cast(p0,V((0,0,-1)))
+                if hit:o.location.z=(mw@loc).z+.04
 prueba('suelos',suelos)
 
 def casas():
@@ -125,20 +137,19 @@ def casas():
     for k,o in enumerate(mundo.HM):pon([o],H[k%len(H)])
     for o in list(D.objects):
         if o.type=='MESH' and o.data==mundo.GAR:o.location.z=-90
-    # Vallas de madera entre casas y fondo lejano de horizonte para no ver vacio
     valla=mat('valla',(.24,.18,.13),.88);mugre(valla,.7,(.08,.07,.05),2.0,fijo=True)
-    fv=B()
+    # Vallas individuales por parcela para que el culling pueda ocultar solo la que tape la camara
     for s in(-1,1):
         for k in range(-8,9):
-            x0=k*15+1.2
-            fv.box((7.5,.10,1.65),(x0,s*11.2,.82),valla,.01)
-            for px in(-3.6,-1.2,1.2,3.6):fv.box((.14,.14,1.8),(x0+px,s*11.2,.9),valla,.01)
-    fv.obj('vallas','CERCA')
-    # Fondo de casas y arboles lejanos en el lado -Y y al final de la calle (+X) para cerrar el horizonte
-    for k in range(-4,9):
+            x0=k*15+1.2;fv=B()
+            fv.box((7.5,.10,1.65),(0,0,.82),valla,.01)
+            for px in(-3.6,-1.2,1.2,3.6):fv.box((.14,.14,1.8),(px,0,.9),valla,.01)
+            fv.obj('val_%d_%d'%(s,k),'CALLE'if s>0 else'CERCA',None,(x0,s*11.2,0))
+    # Fondo urbano al final de la calle (+X) y en segunda fila (-Y) para eliminar el vacio del horizonte
+    for k in range(-4,10):
         o=inst(H[(k+1)%len(H)],'CALLE',None,(k*17+8,-36,0));o.rotation_euler=(0,0,pi)
-    for y_ in(-22,-10,10,22):
-        o=inst(H[abs(y_)%len(H)],'CALLE',None,(126,y_,0));o.rotation_euler=(0,0,-pi/2)
+    for y_ in(-24,-12,0,12,24):
+        o=inst(H[abs(y_)%len(H)],'CALLE',None,(128,y_,0));o.rotation_euler=(0,0,-pi/2)
 prueba('casas',casas)
 
 def arboles():
@@ -150,13 +161,11 @@ def arboles():
                 t,I=base(x);h=t.nodes.new('ShaderNodeHueSaturation');h.inputs['Saturation'].default_value=.95 if b_==H[1]else .76;h.inputs['Value'].default_value=.60 if b_==H[1]else .78;o_=ent(t,I['Base Color'])
                 if hasattr(o_,'is_output'):t.links.new(o_,h.inputs['Color']);pega(t,h.outputs[0],I['Base Color'])
                 I['Roughness'].default_value=.65
-    # Cortina de arboles al fondo del lado derecho (-Y) y al fondo de la carretera (+X)
     q_=random.Random(21)
     for k in range(-9,11):
         o=inst(H[k%3],'CALLE',None,(k*11+3,-26-q_.uniform(0,4),0));sc=q_.uniform(1.0,1.45);o.scale=(sc,sc,sc);o.rotation_euler=(0,0,q_.uniform(0,6))
-    for y_ in(-32,-22,-13,13,22,32):
-        o=inst(H[abs(y_)%3],'CALLE',None,(118+q_.uniform(-4,4),y_,0));sc=q_.uniform(1.1,1.5);o.scale=(sc,sc,sc);o.rotation_euler=(0,0,q_.uniform(0,6))
-    # Mobiliario urbano: bocas de incendio y senales de stop ya presentes en ph.tar
+    for y_ in(-32,-20,-9,0,9,20,32):
+        o=inst(H[abs(y_)%3],'CALLE',None,(116+q_.uniform(-4,4),y_,0));sc=q_.uniform(1.15,1.55);o.scale=(sc,sc,sc);o.rotation_euler=(0,0,q_.uniform(0,6))
     if os.path.exists(PH+'/fire_hydrant/fire_hydrant.gltf'):
         fh=carga(PH+'/fire_hydrant/fire_hydrant.gltf',alto=.82)
         for x_ in(-28,14,52):inst(fh,'CALLE',None,(x_,5.05,.08))
@@ -164,6 +173,9 @@ def arboles():
     if os.path.exists(PH+'/stop-sign.glb'):
         ss=carga(PH+'/stop-sign.glb',alto=2.55)
         o=inst(ss,'CALLE',None,(76,5.2,.08));o.rotation_euler=(0,0,-pi/2)
+    # Mover la farola que salia pegada al techo del camion en x=2 hacia x=-5 para no parecer una antena
+    for o in COL['CALLE'].objects:
+        if o.type=='MESH'and o.data==mundo.LP and abs(o.location.x-2)<1.5:o.location.x=-6.5
 prueba('arboles',arboles)
 
 def coches():
@@ -179,42 +191,38 @@ def emergencias():
         if any(k in nm for k in('led','lamp','lens','beacon','flash','light'))and'black'not in nm and'wall'not in nm and'case'not in nm:
             t_,I=base(y)
             col=(1,.04,.02,1)if'red'in nm or'led'in nm else(1,.55,.04,1)if'amber'in nm else(1,.95,.85,1)
-            I['Emission Color'].default_value=col;I['Emission Strength'].default_value=14.0
+            I['Emission Color'].default_value=col;I['Emission Strength'].default_value=16.0
         elif'glass'in nm:
             t_,I=base(y);I['Roughness'].default_value=.05;I['Base Color'].default_value=(.02,.03,.04,1)
         else:
-            mugre(y,.42,fijo=True)
-    # Luces reales de emergencia en el techo del camion de bomberos (rojo + azul)
-    for n_,dx,col in(('fe_red',2.7,(1,.06,.02)),('fe_blu',2.7,(.04,.22,1))):
-        l=D.lights.new(n_,'POINT');l.energy=1800;l.color=col;l.shadow_soft_size=.25
+            mugre(y,.48,fijo=True)
+    for n_,dx,col in(('fe_red',2.7,(1,.05,.01)),('fe_blu',2.7,(.03,.20,1))):
+        l=D.lights.new(n_,'POINT');l.energy=2200;l.color=col;l.shadow_soft_size=.22
         o=D.objects.new(n_,l);coll('EMER').objects.link(o);o.parent=mundo.FE;o.location=(dx,.65 if'red'in n_ else-.65,3.55)
-    # Buldocer con barro, desgaste metalico y silueta de conductor en cabina
     k=carga(PH+'/'+X+'bulldozer.glb',RZ,alto=4.4)
     for y in k.materials:
         if not y:continue
-        nm=y.name.lower()
-        t_,I=base(y)
+        nm=y.name.lower();t_,I=base(y)
         if'glass'in nm:
-            I['Base Color'].default_value=(.025,.035,.04,1);I['Roughness'].default_value=.08;I['Metallic'].default_value=.2
-            if'Alpha'in I:I['Alpha'].default_value=.65
+            I['Base Color'].default_value=(.015,.020,.024,1);I['Roughness'].default_value=.04;I['Metallic'].default_value=.35
+            if'Alpha'in I:I['Alpha'].default_value=.82
         elif'yellow'in nm:
-            I['Base Color'].default_value=(.58,.34,.02,1);I['Roughness'].default_value=.42;I['Metallic'].default_value=.25
-            mugre(y,1.35,(.11,.08,.05),2.2,rug=.92,fijo=False)
+            I['Base Color'].default_value=(.56,.32,.018,1);I['Roughness'].default_value=.40;I['Metallic'].default_value=.28
+            mugre(y,1.4,(.10,.07,.04),2.2,rug=.92,fijo=False)
         elif'track'in nm or'steel'in nm or'black'in nm:
-            I['Metallic'].default_value=.65;I['Roughness'].default_value=.58
-            mugre(y,1.45,(.12,.09,.055),1.8,rug=.94,fijo=False)
+            I['Metallic'].default_value=.68;I['Roughness'].default_value=.55
+            mugre(y,1.5,(.11,.08,.045),1.8,rug=.95,fijo=False)
         else:
-            mugre(y,.9,(.11,.08,.05),2.2,fijo=False)
+            mugre(y,.95,(.10,.07,.04),2.2,fijo=False)
     for o in list(COL['COMPAC'].objects):
         if o.type=='MESH':o.scale=(0,0,0)
     o=D.objects.new('bull',k);COL['COMPAC'].objects.link(o);o.parent=mundo.CMP
-    # Silueta del conductor dentro de la cabina del buldocer
-    drv=B();drv.sph(.16,(-.45,0,3.38),blk,(1,1,1),3).box((.34,.46,.58),(-.48,0,2.92),mat('chaleco',(.65,.22,.02),.85),.08,seg=3).sph(.17,(-.45,0,3.46),yel,(1,1.08,.75),3)
-    drv.obj('bull_drv','COMPAC',mundo.CMP)
 prueba('emergencias',emergencias)
 
-# ---------- camion de basura: cabina, chasis, ruedas, carenado CNG, tanques, botonera y rotulos
+# ---------- camion protagonista: placa limpia para rotulos, jaula CNG solo sin carenado, pilotos reales
+CNG_CAGE=None
 def camion_():
+    global CNG_CAGE
     me=carga(PH+'/truck.glb',Matrix.Translation((3.5,0,0))@RZ,quita=lambda n:not(n.startswith('Body')or n.startswith('Steering')))
     for n_,cortes in(('morro',[((6.16,0,0),(1,0,0))]),('chasis',[((6.16,0,0),(-1,0,0)),((-.4,0,0),(1,0,0)),((0,0,1.1),(0,0,-1))])):
         t=bmesh.new();t.from_mesh(me)
@@ -238,7 +246,6 @@ def camion_():
             t_,I=base(x)
             for l in list(I['Base Color'].links):t_.links.remove(l)
             I['Base Color'].default_value=(.72,.73,.71,1)
-    # Llantas metalicas realistas (no blanco plano)
     for w in(fr,du):
         for x in w.materials:
             if x and any(k in x.name.lower() for k in('rim','white','wheel','steel','paint')):
@@ -247,7 +254,7 @@ def camion_():
                 I['Base Color'].default_value=(.46,.47,.48,1);I['Metallic'].default_value=.72;I['Roughness'].default_value=.36
     for x in set(me.materials)|set(fr.materials)|set(du.materials):
         if x and'Glass'not in x.name:mugre(x,.78)
-    # Detalle industrial del camion: remaches, luces de galibo, cinta reflectante, mangueras hidraulicas y faldones
+    # Detalles laterales + placa porta-rotulo montada SOBRE las costillas para que ninguna viga corte las letras
     b=B()
     for s in(1,-1):
         for x in(.1,1.3,2.5,3.7,4.9,6.0):
@@ -255,61 +262,67 @@ def camion_():
                 for d in(-.045,.045):b.sph(.011,(x+d,s*1.292 if s<0 else 1.272,1.22+k*.195),paint2,(1,.5,1),1)
         for k in range(5):b.box((.09,.03,.045),(.7+k*1.2,s*1.215,3.36),m_['lampo'],.01).box((.32,.006,.05),(.45+k*1.2,s*1.212,1.24),m_['refl'],0).box((.32,.006,.05),(.77+k*1.2,s*1.212,1.24),red,0)
         b.cyl(.02,6,(3,s*1.2,3.5),paint2,(0,pi/2,0),10)
-        # Mangueras hidraulicas recorriendo el borde superior hacia la trasera
         for dz in(-.04,.04):b.cyl(.016,5.8,(3.0,s*1.19,3.42+dz),rub,(0,pi/2,0),8)
     b.obj('det','T',T.root)
-    # Trasera: matricula real con marco, faldones, bisagras, luces con carcasa metalica y biseles
+    # Panel metalico porta-rotulos en el lateral cercano (en T_near para que se abra con el corte!)
+    pl=B();pl.box((3.95,.024,1.12),(3.05,-1.296,2.48),paint,.01)
+    for rx in(1.18,4.92):
+        for rz in(2.02,2.94):pl.sph(.015,(rx,-1.312,rz),dsteel,(1,.5,1),1)
+    pl.obj('sign_near','T_near',T.root)
+    pl2=B();pl2.box((3.95,.024,1.12),(3.05,1.276,2.48),paint,.01);pl2.obj('sign_far','T',T.root)
+    # Trasera: pilotos empotrados visibles por fuera de la carcasa, matricula con tornillos
     t=B();z=-3.45
     t.box((.03,.56,.16),(-2.06,-.55,.93+z),dsteel,.008).box((.02,.50,.12),(-2.075,-.55,.93+z),wht,.004)
+    for dy in(-.21,.21):t.sph(.009,(-2.09,-.55+dy,.97+z),dsteel,(1,1,1),1)
     t.box((.5,.02,.5),(-1.7,-1.0,.5+z),rub,.005).box((.5,.02,.5),(-1.7,1.0,.5+z),rub,.005)
     for y in(-1.0,1.0):
-        t.box((.09,.24,.28),(-2.20,y,1.20+z),dsteel,.015)   # carcasa piloto trasero
-        t.box((.09,.26,.16),(-1.73,y,2.95+z),dsteel,.015)   # carcasa galibo superior
+        t.box((.05,.24,.28),(-2.19,y,1.20+z),dsteel,.012)   # marco trasero
+        t.box((.03,.17,.21),(-2.228,y,1.20+z),m_['lampr'],.01)   # lente roja brillante visible
+        t.box((.05,.24,.15),(-1.71,y,2.95+z),dsteel,.012)
+        t.box((.03,.18,.09),(-1.752,y,2.95+z),m_['lampo'],.01)   # lente ambar visible
     for y in(-1.17,1.17):
         for k in range(9):t.sph(.014,(-1.28-k*.055,y*1.03,3.36-k*.082+z),paint2,(1,1,1),1)
     for k in range(14):t.sph(.016,(-2.245,-1.05+k*.1615,1.45+z),dsteel,(.5,1,1),1)
     for k,c in enumerate((wht,red)*6):t.box((.012,.17,.07),(-2.13,-.93+k*.17,1.22+z),c,0)
     t.obj('det2','T',T.tail)
-    # Reemplazar carenado CNG blanco plano por carenado industrial detallado con rejillas, marcos y placa CNG
+    # Carenado CNG limpio y aerodinamico (sin barras de jaula sobresaliendo!)
     for o in list(COL['T_cov'].objects):
         if o.name.startswith('cover'):o.scale=(0,0,0)
     cv=B();sh=mat('shroud',(.74,.75,.73),.38,.12);mugre(sh,.85,(.10,.08,.06),2.0)
     cv.prism([(.65,3.50),(.92,4.10),(3.78,4.10),(4.08,3.50)],-1.15,1.15,sh)
     cv.box((2.92,2.34,.04),(2.35,0,4.11),dsteel,.01).box((3.48,2.34,.05),(2.35,0,3.52),dsteel,.01)
     for s in(-1,1):
-        for k in range(7):cv.box((.28,.04,.045),(1.35+k*.34,s*1.16,3.82),dsteel,.005)   # rejillas ventilacion
-        for k in range(7):cv.box((.28,.04,.045),(1.35+k*.34,s*1.16,3.70),dsteel,.005)
-        for rx in(.95,1.65,2.35,3.05,3.75):cv.box((.04,.03,.58),(rx,s*1.155,3.80),dsteel,.005)   # costillas panel
-        cv.box((.32,.025,.32),(1.15,s*1.165,3.80),mat('cng_b',(.02,.18,.52),.35),.005,(0,pi/4,0))   # rombo CNG
+        for k in range(7):cv.box((.28,.035,.042),(1.35+k*.34,s*1.16,3.82),dsteel,.005).box((.28,.035,.042),(1.35+k*.34,s*1.16,3.70),dsteel,.005)
+        for rx in(.95,1.65,2.35,3.05,3.75):cv.box((.04,.025,.58),(rx,s*1.155,3.80),dsteel,.005)
+        cv.box((.32,.025,.32),(1.15,s*1.165,3.80),mat('cng_b',(.02,.18,.52),.35),.005,(0,pi/4,0))
     cv.obj('cover_hi','T_cov',T.root)
-    # Jaula protectora, bridas y tuberias de acero para los 5 tanques CNG (visibles en 07500)
+    # Jaula protectora de los tanques CNG (se oculta automaticamente cuando T_cov esta visible!)
     cg=B()
-    for y in(-1.12,1.12):
-        cg.cyl(.026,3.15,(2.34,y,4.08),dsteel,(0,pi/2,0),12)
-        for x in(.82,1.58,2.34,3.10,3.86):cg.cyl(.024,.56,(x,y,3.80),dsteel,(0,0,0),10)
-        cg.cyl(.014,2.6,(2.34,y*.98,3.82),chrome,(0,pi/2,0),10)   # colector alta presion
-    for x in(.82,3.86):cg.cyl(.026,2.24,(x,0,4.08),dsteel,(pi/2,0,0),12)
+    for y in(-1.10,1.10):
+        cg.cyl(.026,3.10,(2.34,y,4.06),dsteel,(0,pi/2,0),12)
+        for x in(.82,1.58,2.34,3.10,3.86):cg.cyl(.024,.54,(x,y,3.79),dsteel,(0,0,0),10)
+        cg.cyl(.014,2.6,(2.34,y*.97,3.82),chrome,(0,pi/2,0),10)
+    for x in(.82,3.86):cg.cyl(.026,2.20,(x,0,4.06),dsteel,(pi/2,0,0),12)
     for i in range(5):
         tx=1.3+i*.52
-        for y in(-.75,.75):cg.cyl(.215,.05,(tx,y,3.78),dsteel,(pi/2,0,0),28)   # abrazaderas
-        for y in(-1.02,1.02):cg.cyl(.011,.18,(tx,y,3.82),chrome,(0,0,0),8)   # derivacion a valvula
-    cg.obj('cng_cage','T',T.root)
-    # Botonera industrial NEMA realista en el lateral trasero (sustituye visualmente las 3 bolas)
-    bx=B();z=-3.45
+        for y in(-.75,.75):cg.cyl(.215,.05,(tx,y,3.78),dsteel,(pi/2,0,0),28)
+        for y in(-1.02,1.02):cg.cyl(.011,.18,(tx,y,3.82),chrome,(0,0,0),8)
+    CNG_CAGE=cg.obj('cng_cage','T',T.root)
+    # Botonera NEMA realista con boton verde mate (no radiactivo) y texto en la placa
+    bx=B();z=-3.45;gv=mat('btn_g',(.04,.32,.10),.35,.05)
     bx.box((.34,.11,.48),(-1.75,-1.24,1.85+z),dsteel,.018)
     bx.box((.30,.04,.44),(-1.75,-1.28,1.85+z),mat('nema',(.55,.36,.03),.42,.3),.01)
-    bx.cyl(.014,.65,(-1.75,-1.24,2.40+z),dsteel,(0,0,0),10)   # tubo electrico conduit
-    for i,(cm_,rad)in enumerate(((red,.026),(m_['grn'],.022),(blk,.022))):
+    bx.cyl(.014,.65,(-1.75,-1.24,2.40+z),dsteel,(0,0,0),10)
+    for i,(cm_,rad)in enumerate(((red,.024),(gv,.022),(blk,.022))):
         px=-1.83+i*.08
-        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),16)   # bisel metalico
+        bx.cyl(.032,.025,(px,-1.30,1.93+z),chrome,(pi/2,0,0),16)
         bx.cyl(rad,.035,(px,-1.315,1.93+z),cm_,(pi/2,0,0),16)
-    bx.box((.22,.015,.09),(-1.75,-1.30,1.72+z),wht,.003)   # placa instrucciones
+    bx.box((.22,.015,.09),(-1.75,-1.30,1.72+z),wht,.003)
     bx.obj('nema_box','T_near',T.tail)
     base(paint)[1]['Coat Weight'].default_value=.22
 
 def rotulo(txt,h,m,co,padre,loc,rot,al='CENTER'):
-    # Hornea loc/rot en los vertices para que near_reset() (o.location.y=0) nunca lo mueva
-    cu=D.curves.new('r','FONT');cu.body=txt;cu.size=h;cu.align_x=al;cu.extrude=.006;cu.offset=h*.010
+    cu=D.curves.new('r','FONT');cu.body=txt;cu.size=h;cu.align_x=al;cu.extrude=.005;cu.offset=h*.010
     x=D.objects.new('x',cu);S.collection.objects.link(x);bpy.context.view_layer.update()
     me=D.meshes.new_from_object(x.evaluated_get(bpy.context.evaluated_depsgraph_get()));D.objects.remove(x)
     me.transform(Matrix.Translation(loc)@Euler(rot).to_matrix().to_4x4())
@@ -318,19 +331,21 @@ def rotulo(txt,h,m,co,padre,loc,rot,al='CENTER'):
 
 def rotulos_():
     w=mat('vinilo',(.82,.82,.78),.38);n=mat('vinilon',(.02,.02,.02),.45);bl=mat('pl_az',(.05,.15,.45),.4)
-    for co,y,g_ in(('T_near',-1.245,0),('T',1.218,pi)):
-        rotulo('LAKEFIELD',.50,w,co,T.root,(3.05,y,2.62),(pi/2,0,g_))
-        rotulo('WASTE & RECYCLING',.225,w,co,T.root,(3.05,y,2.24),(pi/2,0,g_))
-        rotulo('UNIT T-417',.18,w,co,T.root,(5.25 if not g_ else .85,y,3.04),(pi/2,0,g_))
+    # Montados sobre la placa limpia (y=-1.312 y y=+1.292): cero costillas cortando letras!
+    for co,y,g_ in(('T_near',-1.312,0),('T',1.292,pi)):
+        rotulo('LAKEFIELD',.46,w,co,T.root,(3.05,y,2.56),(pi/2,0,g_))
+        rotulo('WASTE & RECYCLING',.21,w,co,T.root,(3.05,y,2.20),(pi/2,0,g_))
+        rotulo('T-417',.16,w,co,T.root,(5.45 if not g_ else .70,y+.06 if not g_ else y-.06,3.05),(pi/2,0,g_))
     e=math.atan2(.52,.72)
     rotulo('KEEP CLEAR',.16,w,'T',T.tail,(-1.468,0,-.32),(pi/2-e,0,-pi/2))
     rotulo('STOPS FREQUENTLY',.095,w,'T',T.tail,(-1.56,0,-.45),(pi/2-e,0,-pi/2))
     rotulo('417-LFD',.085,bl,'T',T.tail,(-2.092,-.55,.90-3.45),(pi/2,0,-pi/2))
+    rotulo('PACKER',.036,n,'T_near',T.tail,(-1.75,-1.312,1.71-3.45),(pi/2,0,0))
     rotulo('CNG',.14,w,'T_cov',T.root,(1.15,-1.182,3.74),(pi/2,0,0))
     rotulo('CNG',.14,w,'T_cov',T.root,(1.15,1.182,3.74),(pi/2,0,pi))
 prueba('camion',camion_);prueba('rotulos',rotulos_)
 
-for n_,e_,r_ in(('lampr',.85,.12),('lampo',1.2,.15),('lampw',2.5,.15)):
+for n_,e_,r_ in(('lampr',1.8,.10),('lampo',1.6,.12),('lampw',2.5,.15)):
     base(m_[n_])[1]['Emission Strength'].default_value=e_;base(m_[n_])[1]['Roughness'].default_value=r_;base(m_[n_])[1]['Coat Weight'].default_value=1
 for n_,c_n in(('paint',(.016,.118,.138)),('paint2',(.010,.078,.092)),('yel',(.58,.31,.02)),('cut',(.36,.075,.012)),('red',(.40,.02,.015)),('wht',(.66,.66,.63))):
     for l_ in list(base(m_[n_])[1]['Base Color'].links):m_[n_].node_tree.links.remove(l_)
@@ -340,18 +355,15 @@ base(m_['cut'])[1]['Metallic'].default_value=.25;base(m_['cut'])[1]['Roughness']
 def metales():
     tex(m_['rust'],'rusty_metal_02',1.6,False,rel=.95,osc=.72)
     if os.path.exists(PH+'/metal_plate_d.jpg'):
-        tex(m_['steel'],'metal_plate',1.5,False,tinte=(.68,.70,.72),rel=.65,osc=.85)
-        base(m_['steel'])[1]['Metallic'].default_value=.78
-        tex(m_['dsteel'],'metal_plate',1.5,False,tinte=(.24,.26,.28),rel=.7,osc=.7)
-        base(m_['dsteel'])[1]['Metallic'].default_value=.72
+        tex(m_['steel'],'metal_plate',1.5,False,tinte=(.68,.70,.72),rel=.65,osc=.85);base(m_['steel'])[1]['Metallic'].default_value=.78
+        tex(m_['dsteel'],'metal_plate',1.5,False,tinte=(.24,.26,.28),rel=.7,osc=.7);base(m_['dsteel'])[1]['Metallic'].default_value=.72
     for n,k in(('paint',1.4),('paint2',1.55),('yel',1.35),('wht',.85),('org',.9),('steel',1.2),('dsteel',1.2),('chrome',.35),('rub',.95),('vinilo',.8),('cut',.4),('blk',.5),('red',.6)):mugre(m_[n],k)
-    # Carbono tejido para los tanques CNG
     t_,I=base(m_['carb']);I['Base Color'].default_value=(.022,.024,.028,1);I['Roughness'].default_value=.28;I['Coat Weight'].default_value=.6;I['Coat Roughness'].default_value=.18
     ch=t_.nodes.new('ShaderNodeTexChecker');ch.inputs['Scale'].default_value=140;bp=t_.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.18;bp.inputs['Distance'].default_value=.005
     t_.links.new(t_.nodes.new('ShaderNodeTexCoord').outputs['Object'],ch.inputs['Vector']);t_.links.new(ch.outputs['Fac'],bp.inputs['Height']);pega(t_,bp.outputs[0],I['Normal'])
 prueba('metales',metales)
 
-# ---------- basura realista (sin confeti rosa ni huevos planos)
+# ---------- basura realista
 def basura():
     bl=carga(PH+'/trashbag/trashbag.gltf',ancho=.56);bb=bl.copy()
     pl=mat('plasb',(.56,.58,.58),.34);t,I=base(pl);I['Subsurface Weight'].default_value=.2
@@ -372,7 +384,6 @@ def basura():
             s=V((q_.random()*9,)*3)
             for v in t.verts:v.co+=noise.noise_vector(v.co*7+s)*.022
         t.to_mesh(me);t.free()
-    # Apagar colores de juguete en la basura (nada rosa chicle ni amarillo limpio)
     for n,col in(('card',(.28,.18,.10)),('card2',(.34,.23,.13)),('paper',(.45,.42,.36)),('food',(.18,.12,.06)),('ppink',(.26,.22,.20)),('pred',(.30,.08,.06)),('pblue',(.08,.16,.28)),('pgreen',(.06,.18,.09))):
         for l_ in list(base(m_[n])[1]['Base Color'].links):m_[n].node_tree.links.remove(l_)
         base(m_[n])[1]['Base Color'].default_value=(*col,1);base(m_[n])[1]['Roughness'].default_value=.85 if n in('card','card2','paper','food')else .35
@@ -382,21 +393,20 @@ def basura():
     for n in('pgreen','pblue'):base(m_[n])[1]['Transmission Weight'].default_value=.45;base(m_[n])[1]['Roughness'].default_value=.18
 prueba('basura',basura)
 
-# ---------- pila macro y capas microscopicas (puesta en escena de estudio oscuro documental)
+# ---------- pila macro y capas microscopicas (con micro-poros Voronoi y estudio oscuro puro)
 def pila():
     t=bmesh.new();uv=t.loops.layers.uv.new('u');n=96
-    P=[(.245,-.45),(.266,-.442),(.270,-.422),(.270,.385),(.258,.402),(.262,.410),(.242,.414)]   # ranura de crimpado real
+    P=[(.245,-.45),(.266,-.442),(.270,-.422),(.270,.385),(.258,.402),(.262,.410),(.242,.414)]
     an=[]
     for r,z in P:an.append([t.verts.new((r*math.cos(2*pi*i/n),r*math.sin(2*pi*i/n),z))for i in range(n)])
     for k in range(len(P)-1):
         for i in range(n):
             f=t.faces.new((an[k][i],an[k][(i+1)%n],an[k+1][(i+1)%n],an[k+1][i]));f.smooth=True
             for l,(a,z)in zip(f.loops,((i,P[k][1]),(i+1,P[k][1]),(i+1,P[k+1][1]),(i,P[k+1][1]))):l[uv].uv=(a/n,(z+.45)/.864)
-    M=mat('etiq',(1,1,1),.30);u,I=base(M);x=u.nodes.new('ShaderNodeTexImage');x.image=D.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'etiqueta.jpg'))
-    u.links.new(x.outputs[0],I['Base Color']);I['Coat Weight'].default_value=.42;I['Coat Roughness'].default_value=.16
-    nz=u.nodes.new('ShaderNodeTexNoise');nz.inputs['Scale'].default_value=24;nz.inputs['Detail'].default_value=8;bp=u.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.05;bp.inputs['Distance'].default_value=.005
+    M=mat('etiq',(1,1,1),.32);u,I=base(M);x=u.nodes.new('ShaderNodeTexImage');x.image=D.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'etiqueta.jpg'))
+    u.links.new(x.outputs[0],I['Base Color']);I['Coat Weight'].default_value=.45;I['Coat Roughness'].default_value=.18
+    nz=u.nodes.new('ShaderNodeTexNoise');nz.inputs['Scale'].default_value=28;nz.inputs['Detail'].default_value=10;bp=u.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.06;bp.inputs['Distance'].default_value=.005
     u.links.new(nz.outputs[0],bp.inputs['Height']);u.links.new(bp.outputs[0],I['Normal'])
-    # Borne metalico mecanizado (aluminio cepillado + anillo aislante blanco/negro)
     al=mat('alu_cap',(.76,.78,.80),.22,1.0);au,aI=base(al)
     an_=au.nodes.new('ShaderNodeTexWave');an_.wave_type='RINGS';an_.rings_direction='Z';an_.inputs['Scale'].default_value=45;ab=au.nodes.new('ShaderNodeBump');ab.inputs['Strength'].default_value=.06;ab.inputs['Distance'].default_value=.004
     au.links.new(au.nodes.new('ShaderNodeTexCoord').outputs['Object'],an_.inputs['Vector']);au.links.new(an_.outputs[0],ab.inputs['Height']);au.links.new(ab.outputs[0],aI['Normal'])
@@ -412,26 +422,28 @@ def pila():
 prueba('pila',pila)
 
 def capas():
-    # Materiales microscopicos realistas: lamina de cobre laminado, separador polimerico poroso, grafito granular
-    for n,c_n,r,m,sc,bs in(('Lp',(.64,.30,.14),.26,1.0,65,.28),('Ln',(.032,.032,.036),.72,.12,180,.55),('Lf',(.86,.88,.87),.78,0.0,220,.45),('ly0',(.64,.30,.14),.26,1.0,65,.28),('ly2',(.032,.032,.036),.72,.12,180,.55),('ly1',(.86,.88,.87),.78,0.0,220,.45)):
+    # Microestructura realista: cobre laminado con estrias, separador microporoso Voronoi, grafito granular
+    for n,c_n,r,m,sc,bs,vor in(('Lp',(.66,.31,.14),.24,1.0,90,.32,False),('Ln',(.032,.034,.038),.74,.14,260,.75,True),('Lf',(.88,.90,.89),.82,0.0,320,.65,True),('ly0',(.66,.31,.14),.24,1.0,90,.32,False),('ly2',(.032,.034,.038),.74,.14,260,.75,True),('ly1',(.88,.90,.89),.82,0.0,320,.65,True)):
         if n not in m_:continue
         M=m_[n];u,I=base(M);I['Base Color'].default_value=(*c_n,1);I['Roughness'].default_value=r;I['Metallic'].default_value=m
-        if'Alpha'in I:I['Alpha'].default_value=1.0 if n!='Lf'else .92
+        if'Alpha'in I:I['Alpha'].default_value=1.0 if n!='Lf'else .94
         tc=u.nodes.new('ShaderNodeTexCoord').outputs['Object']
-        z=u.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=sc;z.inputs['Detail'].default_value=12;z.inputs['Roughness'].default_value=.72
-        u.links.new(tc,z.inputs['Vector'])
-        b_=u.nodes.new('ShaderNodeBump');b_.inputs['Strength'].default_value=bs;b_.inputs['Distance'].default_value=.015;u.links.new(z.outputs[0],b_.inputs['Height']);pega(u,b_.outputs[0],I['Normal'])
-        g_=u.nodes.new('ShaderNodeMapRange');g_.inputs[3].default_value=max(.08,r*.65);g_.inputs[4].default_value=min(.98,r*1.35);u.links.new(z.outputs[0],g_.inputs[0]);pega(u,g_.outputs[0],I['Roughness'])
+        if vor:
+            z=u.nodes.new('ShaderNodeTexVoronoi');z.inputs['Scale'].default_value=sc;u.links.new(tc,z.inputs['Vector']);out_=z.outputs['Distance']
+        else:
+            mp_=u.nodes.new('ShaderNodeMapping');mp_.inputs['Scale'].default_value=(1.0,8.0,1.0);u.links.new(tc,mp_.inputs['Vector'])
+            z=u.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=sc;z.inputs['Detail'].default_value=12;u.links.new(mp_.outputs[0],z.inputs['Vector']);out_=z.outputs[0]
+        b_=u.nodes.new('ShaderNodeBump');b_.inputs['Strength'].default_value=bs;b_.inputs['Distance'].default_value=.018;u.links.new(out_,b_.inputs['Height']);pega(u,b_.outputs[0],I['Normal'])
+        g_=u.nodes.new('ShaderNodeMapRange');g_.inputs[3].default_value=max(.08,r*.65);g_.inputs[4].default_value=min(.98,r*1.35);u.links.new(out_,g_.inputs[0]);pega(u,g_.outputs[0],I['Roughness'])
 prueba('capas',capas)
 
-# Suelo de estudio: taller para cortes del camion, pero pizarra oscura limpia para planos macro (SOLA/CAPAS)
-MACRO_BG=mat('macro_fl',(.032,.034,.038),.42,.08);mugre(MACRO_BG,.35,(.015,.016,.018),10,rug=.65,fijo=True)
+MACRO_BG=mat('macro_fl',(.024,.026,.030),.48,.06);mugre(MACRO_BG,.4,(.012,.013,.015),10,rug=.72,fijo=True)
 def taller():
     M=m_['floor'];u=M.node_tree;b_=next(x for x in u.nodes if x.type=='BSDF_PRINCIPLED');N=u.nodes.new;L=u.links.new;P=N('ShaderNodeNewGeometry').outputs['Position']
     l=N('ShaderNodeVectorMath');l.operation='LENGTH';L(P,l.inputs[0]);r=N('ShaderNodeMapRange');r.interpolation_type='SMOOTHSTEP';r.inputs[1].default_value=5.5;r.inputs[2].default_value=12.0;L(l.outputs['Value'],r.inputs[0])
     e=N('ShaderNodeBsdfTransparent');M.surface_render_method='BLENDED';m=N('ShaderNodeMixShader');L(r.outputs[0],m.inputs[0]);L(b_.outputs[0],m.inputs[1]);L(e.outputs[0],m.inputs[2]);L(m.outputs[0],next(x for x in u.nodes if x.type=='OUTPUT_MATERIAL').inputs[0])
 
-# ---------- personas con esqueleto, gorras/cascos bien encajados y poses naturales
+# ---------- personas: brazos naturales sin clipping (drop=0.42 sobre A-pose!) y poses variadas
 GENTE={}
 def gente():
     with D.libraries.load(AR[0]+'/personas.blend')as(a,b_):b_.collections=['obrero','cartero','bombero']
@@ -449,20 +461,18 @@ def gente():
                 for z,k in((banda[0]+.035,0),(banda[1],1),(banda[1]+.035,0),(.10,1),(.13,0)):q_=E.new(z);q_.color=(k,k,k,1)
                 u.links.new(g_.outputs[2],r.inputs[0]);f=mezcla(u,r.outputs[0],f,(.72,.74,.72))
             pega(u,f,I['Base Color']);I['Roughness'].default_value=.92
-            if'Specular IOR Level'in I:I['Specular IOR Level'].default_value=.12
+            if'Specular IOR Level'in I:I['Specular IOR Level'].default_value=.10
             wn=u.nodes.new('ShaderNodeTexNoise');wn.inputs['Scale'].default_value=14;wn.inputs['Detail'].default_value=6;wn.inputs['Distortion'].default_value=.9
             bm_=u.nodes.new('ShaderNodeBump');bm_.inputs['Strength'].default_value=.45;bm_.inputs['Distance'].default_value=.018
             u.links.new(u.nodes.new('ShaderNodeTexCoord').outputs['Object'],wn.inputs['Vector']);u.links.new(wn.outputs[0],bm_.inputs['Height'])
             if I['Normal'].links:u.links.new(I['Normal'].links[0].from_socket,bm_.inputs['Normal'])
             pega(u,bm_.outputs[0],I['Normal']);d_=mezcla(u,wn.outputs[0],(.62,.58,.54),(1.08,1.08,1.08));pega(u,mezcla(u,1,ent(u,I['Base Color']),d_,'MULTIPLY'),I['Base Color'])
-    # Casco de bombero estadounidense realista y gorra ajustada (no globos flotantes)
     cm_y=mat('casco_m',(.58,.42,.04),.42,.08);mugre(cm_y,.7,(.06,.05,.04),2.0)
     cm_n=mat('gorra_m',(.03,.05,.12),.92,0);mugre(cm_n,.4,(.04,.04,.04),2.0)
     cas=B();cas.sph(.116,(0,.008,.012),cm_y,(1.02,1.16,.76),4).cyl(.155,.014,(0,.028,-.026),cm_y,seg=36,r2=.148).box((.022,.23,.024),(0,.01,.095),cm_y,.008,seg=3).box((.068,.014,.082),(0,-.112,.038),red,.006);cas=cas.mesh('casco')
     for p_ in cas.polygons:p_.use_smooth=True
     gor=B();gor.sph(.094,(0,.008,.006),cm_n,(.98,1.14,.74),4).box((.13,.085,.006),(0,-.125,-.014),cm_n,.003,(.15,0,0)).sph(.007,(0,.008,.076),cm_n,(1,1,.6),2);gor=gor.mesh('gorra')
     for p_ in gor.polygons:p_.use_smooth=True
-    # Bolsa de cartero
     bol=B().box((.09,.30,.24),(.22,-.04,1.02),mat('satchel',(.06,.09,.15),.88),.025).box((.03,.04,.55),(.16,.02,1.28),blk,.008,(.25,0,0)).mesh('satchel')
     def viste(P,tipo,co,color,banda,tocado,bolsa=False):
         r=P[0]
@@ -498,27 +508,26 @@ RX=lambda v:Matrix.Rotation(v,3,'X');RY=lambda v:Matrix.Rotation(v,3,'Y');RZ3=la
 def pp2(P,x,y,rz=0,walk=None,arms=None,z=0,t=0):
     pp0(P,x,y,rz,walk,arms,z,t);a_=GENTE.get(P[0].name)
     if not a_:return
-    s_=math.sin(walk)if walk is not None else 0;k_=math.cos(walk)if walk is not None else 0;A_=arms if arms is not None else(-.35*s_,.35*s_)
+    s_=math.sin(walk)if walk is not None else 0;k_=math.cos(walk)if walk is not None else 0;A_=arms if arms is not None else(-.30*s_,.30*s_)
     for l,sg,ar,pi_ in(('_l',1,A_[0],s_),('_r',-1,A_[1],-s_)):
-        # Brazos relajados junto al cuerpo (~1.16 rad) en vez de T-pose de maniqui
-        drop=1.18 if abs(ar)<.4 else .82 if abs(ar)<1.3 else .55
-        gira(a_,'upperarm'+l,RX(-ar*.85)@RY(sg*drop))
-        gira(a_,'lowerarm'+l,RX(-.22-.55*min(1,abs(ar))))
-        gira(a_,'thigh'+l,RX(-.38*pi_))
-        gira(a_,'calf'+l,RX(.10+.65*max(0,-pi_*.4+k_*sg*.7))if walk is not None else RX(.04))
-        gira(a_,'foot'+l,RX(-.04))
-    gira(a_,'spine_02',RX(.04))
-    gira(a_,'head',RZ3(0))
+        # A-pose base -> drop=0.44 baja los brazos natural junto a la cadera SIN atravesar costillas!
+        ar_=clamp(ar,-.6,1.2)
+        gira(a_,'upperarm'+l,RX(-ar_*.65)@RY(sg*.44))
+        gira(a_,'lowerarm'+l,RX(-.18-.35*min(1,abs(ar_))))
+        gira(a_,'thigh'+l,RX(-.35*pi_))
+        gira(a_,'calf'+l,RX(.08+.60*max(0,-pi_*.4+k_*sg*.65))if walk is not None else RX(.03))
+        gira(a_,'foot'+l,RX(-.03))
+    gira(a_,'spine_02',RX(.03));gira(a_,'head',RZ3(0))
 
-# Crew natural y variado (nada de 6 clones con el brazo en alto frente a la explosion)
 def crew2(u,mode=0):
-    poses=[(-11.2,-2.2,-1.35,(.25,.35),.12,.15),(-12.6,-0.7,-1.65,(.55,.95),.18,-.10),(-10.8,1.2,-1.85,(.15,.20),.08,.12),(-13.4,1.9,-1.50,(.85,.70),.22,-.15)]
+    # Posiciones y poses distintas para cada bombero y policia (nada de clones)
+    poses=[(-11.2,-2.3,-1.25,(.15,.25),.10,.15),(-13.0,-0.4,-1.70,(.30,.65),.16,-.18),(-10.6,1.6,-2.05,(.05,.15),.06,.22),(-14.0,2.2,-1.45,(.55,.35),.12,-.10)]
     for i,P in enumerate(FF):
         px,py,rz,ar,sp,hd=poses[i]
         pp2(P,px,py,rz,None,ar);a_=GENTE.get(P[0].name)
         if a_:gira(a_,'spine_02',RX(sp));gira(a_,'head',RZ3(hd))
     for i,P in enumerate(PO):
-        px,py,rz,ar=[(-14.6,-3.2,-1.25,(.15,.22)),(-15.8,-1.8,-1.55,(.20,.45))][i]
+        px,py,rz,ar=[(-15.0,-3.1,-1.15,(.10,.12)),(-16.2,-1.6,-1.65,(.18,.28))][i]
         pp2(P,px,py,rz,None,ar)
 
 pp0=planos.pp
@@ -542,10 +551,16 @@ def cesped():
     o.modifiers.new('g','NODES').node_group=g
 prueba('cesped',cesped)
 
-# ---------- cielo HDRI + sol alineado + bruma atmosferica sutil
-HD={'day':('kloofendal_48d_partly_cloudy_puresky',.95,4.8,(1,.92,.80)),'dusk':('kloppenheim_06_puresky',.75,2.2,(1,.68,.42)),'studio':('../autoshop4k',.50,0,(1,1,1)),'night':('kloppenheim_06_puresky',.05,.25,(.5,.65,1))}
+# ---------- cielo HDRI + opcion de fondo oscuro puro para macros (sin carretillas visibles a camara)
+HD={'day':('kloofendal_48d_partly_cloudy_puresky',.95,4.8,(1,.92,.80)),'dusk':('kloppenheim_06_puresky',.72,2.1,(1,.68,.42)),'studio':('../autoshop4k',.50,0,(1,1,1)),'night':('kloppenheim_06_puresky',.05,.25,(.5,.65,1))}
 te=nt.nodes.new('ShaderNodeTexEnvironment');mp=nt.nodes.new('ShaderNodeMapping');nt.links.new(nt.nodes.new('ShaderNodeTexCoord').outputs['Generated'],mp.inputs[0]);nt.links.new(mp.outputs[0],te.inputs[0])
 mi=nt.nodes.new('ShaderNodeVectorMath');mi.operation='MINIMUM';mi.inputs[1].default_value=(14,14,14);nt.links.new(te.outputs[0],mi.inputs[0]);SOL={};lamp0=sun.rotation_euler.copy()
+# Mezcla Camera Ray para ocultar el HDRI de taller en planos macro (conservando reflejos realistas!)
+lp_w=nt.nodes.new('ShaderNodeLightPath');bg_dark=nt.nodes.new('ShaderNodeBackground');bg_dark.inputs[0].default_value=(.008,.010,.014,1);bg_dark.inputs[1].default_value=1.0
+mx_w=nt.nodes.new('ShaderNodeMixShader');mul_w=nt.nodes.new('ShaderNodeMath');mul_w.operation='MULTIPLY';mul_w.inputs[1].default_value=0.0
+nt.links.new(lp_w.outputs['Is Camera Ray'],mul_w.inputs[0]);nt.links.new(mul_w.outputs[0],mx_w.inputs[0]);nt.links.new(bg.outputs[0],mx_w.inputs[1]);nt.links.new(bg_dark.outputs[0],mx_w.inputs[2])
+nt.links.new(mx_w.outputs[0],next(x for x in nt.nodes if x.type=='OUTPUT_WORLD').inputs['Surface'])
+
 def sol_de(i):
     w,h=i.size;a=np.empty(w*h*4,'f');i.pixels.foreach_get(a);y,x=divmod(int(a.reshape(-1,4)[:,:3].sum(1).argmax()),w);az=-(x+.5)/w*2*pi+pi;return az,(y+.5)/h*pi-pi/2
 def env2(k):
@@ -557,19 +572,22 @@ def env2(k):
     az,el=SOL[k];el=max(el,.16);d=lamp0.to_matrix()@V((0,0,1));q_=math.atan2(d.y,d.x);sun.rotation_euler=V((math.cos(q_)*math.cos(el),math.sin(q_)*math.cos(el),math.sin(el))).to_track_quat('Z','Y').to_euler();mp.inputs['Rotation'].default_value=(0,0,az-q_)
 escena.env=env2;prueba('taller',taller)
 
-# ---------- fuego, humo negro y explosion fisicos (OpenVDB con nucleo incandescente)
-def humo_mat(n,dens,emi,col,ad='density'):
+# ---------- fuego, humo negro y explosion fisicos (curva POWER para nucleo nitido sin blobs blancos!)
+def humo_mat(n,dens,emi,col,ad='density',pw=2.6):
     M=D.materials.new(n);M.use_nodes=True;t=M.node_tree
     for x in list(t.nodes):
         if x.type!='OUTPUT_MATERIAL':t.nodes.remove(x)
     p=t.nodes.new('ShaderNodeVolumePrincipled');p.inputs['Color'].default_value=(*col,1);p.inputs['Density'].default_value=dens;p.inputs['Density Attribute'].default_value=ad;p.inputs['Anisotropy'].default_value=.35;I=p.inputs
-    if emi:
+    if emi and emi[1]>0:
         a=t.nodes.new('ShaderNodeAttribute');a.attribute_name=emi[0]
+        m=t.nodes.new('ShaderNodeMath');m.operation='MULTIPLY';m.use_clamp=True;m.inputs[1].default_value=emi[2];t.links.new(a.outputs['Fac'],m.inputs[0])
+        # Curva potencia para que solo el nucleo caliente brille y el exterior sea humo oscuro
+        po=t.nodes.new('ShaderNodeMath');po.operation='POWER';po.use_clamp=True;po.inputs[1].default_value=pw;t.links.new(m.outputs[0],po.inputs[0])
         r=t.nodes.new('ShaderNodeValToRGB');E=r.color_ramp.elements
-        E[0].position=.04;E[0].color=(0,0,0,1);E[1].position=.92;E[1].color=(1,.97,.86,1)   # nucleo blanco-amarillo incandescente
-        for q_,c in((.18,(.45,.02,.001,1)),(.42,(1,.22,.008,1)),(.70,(1,.68,.14,1))):e=E.new(q_);e.color=c
-        m=t.nodes.new('ShaderNodeMath');m.operation='MULTIPLY';m.inputs[1].default_value=emi[2];t.links.new(a.outputs['Fac'],m.inputs[0]);t.links.new(m.outputs[0],r.inputs[0]);t.links.new(r.outputs[0],I['Emission Color'])
-        m2=t.nodes.new('ShaderNodeMath');m2.operation='MULTIPLY';m2.inputs[1].default_value=emi[1];t.links.new(m.outputs[0],m2.inputs[0]);t.links.new(m2.outputs[0],I['Emission Strength'])
+        E[0].position=.14;E[0].color=(0,0,0,1);E[1].position=.96;E[1].color=(1,.92,.72,1)
+        for q_,c in((.32,(.38,.015,.001,1)),(.58,(1,.20,.005,1)),(.82,(1,.62,.08,1))):e=E.new(q_);e.color=c
+        t.links.new(po.outputs[0],r.inputs[0]);t.links.new(r.outputs[0],I['Emission Color'])
+        m2=t.nodes.new('ShaderNodeMath');m2.operation='MULTIPLY';m2.inputs[1].default_value=emi[1];t.links.new(po.outputs[0],m2.inputs[0]);t.links.new(m2.outputs[0],I['Emission Strength'])
     t.links.new(p.outputs[0],next(x for x in t.nodes if x.type=='OUTPUT_MATERIAL').inputs['Volume']);return M
 
 def caja(p):
@@ -582,12 +600,12 @@ def caja(p):
     return lo,hi
 
 SIM={}
-def sim(n,k,dens,emi,col):
+def sim(n,k,dens,emi,col,pw=2.6):
     F=sorted(glob.glob(VD+'/'+n+'/*.vdb'),key=lambda s:int(''.join(ch for ch in os.path.basename(s).split('_')[-1]if ch.isdigit())))
     if not F:aviso('sin_vdb',n);return
     v=D.volumes.new(n);v.filepath=F[len(F)//2];v.grids.load();G=[g_.name for g_ in v.grids];print('VDB',n,len(F),G,v.grids.error_message,flush=True)
     lo,hi=caja(F[int(len(F)*.6)]);print('CAJA',n,[round(x,2)for x in(*lo,*hi)],flush=True);up=2 if hi.z-lo.z>=.8*(hi.y-lo.y)else 1
-    e=next((x for x in('flames','flame','temperature')if x in G),None);M=humo_mat('v_'+n,dens,(e,*emi)if e else None,col,'density'if'density'in G else e);o=[]
+    e=next((x for x in('flames','flame','temperature')if x in G),None);M=humo_mat('v_'+n,dens,(e,*emi)if e else None,col,'density'if'density'in G else e,pw);o=[]
     for i in range(k):w=v if i==0 else v.copy();w.materials.append(M);x=D.objects.new(n,w);coll('FX').objects.link(x);x.location=(0,0,-90);o.append(x)
     SIM[n]=(F,lo,hi,up,o)
 
@@ -597,9 +615,10 @@ def sitio(n,i,fr,pos,alto,giro=0,ancho=1,bucle=True):
     x.matrix_world=Matrix.Translation(V(pos))@Matrix.Diagonal((k*ancho,k*ancho,k,1))@R_@Matrix.Translation(-b)
 
 def fuego_():
-    sim('hoguera',8,2.8,(22,1.6),(.028,.026,.025))
-    sim('explosion',1,11.0,(85,1.25),(.025,.022,.020))
-    sim('incendio',4,10.0,(38,1.15),(.022,.020,.020))
+    # Emision controlada y realista: CERO blobs blancos; humo negro denso + llamas naranjas vivas
+    sim('hoguera',8,2.2,(6.5,1.2),(.025,.024,.022),2.2)
+    sim('explosion',1,9.5,(18.0,1.0),(.022,.020,.018),2.0)
+    sim('incendio',4,8.5,(5.5,.38),(.020,.018,.018),3.0)
 prueba('fuego',fuego_)
 
 def quita_v():
@@ -611,19 +630,19 @@ def fire2(areas,t,k=1,smoke=1,seed=0,h=1.7,wind=(-.5,.25)):
     for i,A in enumerate(areas[:8]):
         w=A[5]*k
         if w<.04:continue
-        g=min(1.4,w)**.6;c=((A[0]+A[1])/2,(A[2]+A[3])/2,A[4]-.35);an=max(A[1]-A[0],A[3]-A[2])
-        if smoke>.18 and'incendio'in SIM and j<4:
-            sitio('incendio',j,f+j*47,c,9.5*g*(.75+.4*min(1,smoke)),(0,2.4,4.4,5.6)[j]*.25+pi*.85,1.1);j+=1
+        g=min(1.25,w)**.55;c=((A[0]+A[1])/2,(A[2]+A[3])/2,A[4]-.3);an=max(A[1]-A[0],A[3]-A[2])
+        if smoke>.15 and'incendio'in SIM and j<4:
+            # Orientacion pi (viento hacia -X/arriba, nunca saliendo por el lateral hacia camara)
+            sitio('incendio',j,f+j*47,c,5.8*g*(.75+.35*min(1,smoke)),pi+j*.18,.85);j+=1
         elif'hoguera'in SIM:
-            al=2.0*h/1.7*g;sitio('hoguera',i,f+i*31,c,al,i*1.9,clamp(an/al*1.1,.85,1.7))
+            al=1.8*h/1.7*g;sitio('hoguera',i,f+i*31,c,al,i*1.9,clamp(an/al*1.0,.8,1.5))
     if flash.data.energy==0 and areas:
         A=max(areas,key=lambda q_:q_[5]);flash.location=((A[0]+A[1])/2,(A[2]+A[3])/2-.6,A[4]+.55)
-        flash.data.energy=2600*min(1.4,A[5]*k)*(1+.22*math.sin(t*23)+.12*math.sin(t*41))
+        flash.data.energy=2200*min(1.3,A[5]*k)*(1+.22*math.sin(t*23)+.12*math.sin(t*41))
 
 nof0=mundo.nofire
 def nof2():nof0();quita_v()
 
-# Limpiar las 90 bolas grises del wreck (chasis quemado limpio y carbonizado)
 wr_obj=D.objects.get('wreck')
 if wr_obj and wr_obj.type=='MESH':
     bm=bmesh.new();bm.from_mesh(wr_obj.data);mats=list(wr_obj.data.materials);si=mats.index(m_['smk'])if m_['smk']in mats else -1
@@ -631,7 +650,6 @@ if wr_obj and wr_obj.type=='MESH':
         bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.material_index==si and f.calc_center_median().x<5.5],context='FACES')
         bm.to_mesh(wr_obj.data)
     bm.free()
-# Oscurecer/carbonizar los escombros voladores de la explosion
 for o,*_ in mundo.DB:
     if o.type=='MESH'and o.data and o.data.materials:
         for i,mt in enumerate(o.data.materials):
@@ -643,102 +661,93 @@ def boom2(t,c=(2.4,0,3.4)):
     for x in mundo.EX:x[0].location=(0,0,-90)
     mundo.ring.location=(0,0,-90)
     if t>=0:
-        flash.location=(c[0],c[1]-2.2,4.5);flash.data.energy=65000*math.exp(-t*2.4);flash.data.shadow_soft_size=1.8
-        if'explosion'in SIM:sitio('explosion',0,t*26+2,(c[0],c[1],.2),18.5,0,1.15,False)
-        if'incendio'in SIM:
-            sitio('incendio',0,int(t*24)+35,(c[0]-1.8,c[1]+.6,.5),13.5,.8,1.3,True)
-            sitio('incendio',1,int(t*24)+85,(c[0]+2.2,c[1]-.4,.5),12.0,3.1,1.2,True)
+        flash.location=(c[0],c[1]-2.4,4.2);flash.data.energy=85000*math.exp(-t*2.2);flash.data.shadow_soft_size=2.0
+        # Solo VDB de explosion nitido (sin los 2 blobs blancos de incendio en la base!)
+        if'explosion'in SIM:sitio('explosion',0,t*26+2,(c[0],c[1],.35),17.5,0,1.1,False)
 
 for w in(planos,escena,mundo):
     for a_,b_ in(('fire',fire2),('nofire',nof2),('boom',boom2)):
         if hasattr(w,a_):setattr(w,a_,b_)
-flash.visible_camera=False;flash.data.specular_factor=.25;flash.data.shadow_soft_size=.45;flash.data.color=(1,.38,.08)
+flash.visible_camera=False;flash.data.specular_factor=.28;flash.data.shadow_soft_size=.45;flash.data.color=(1,.36,.06)
 for P in(*KD,)if GENTE else(*WK,MC,*KD,*FF,*PO):P[0].scale=(0,0,0)
 for l in(key,fill,rim):l.data.energy*=.55
 
-# ---------- ajustes por fotograma: cerrar calle sin tapar camara, estudio macro limpio, contacto real
+# ---------- ajustes por fotograma
 fl_obj=D.objects.get('fl')
 fl_orig=fl_obj.data.materials[0]if fl_obj and fl_obj.data.materials else m_['floor']
 
 def dentro(f=0):
-    # 1. Macro documental limpio (pila 00120 y capas 05000): fondo oscuro sin garaje de carretillas
+    # 1. Macro documental limpio: fondo oscuro puro (Camera Ray = oscuro, reflejos = HDRI!)
     es_macro=(not COL['SOLA'].hide_render)or(not COL['CAPAS'].hide_render)
+    mul_w.inputs[1].default_value=1.0 if es_macro else 0.0
     if es_macro:
-        bg.inputs[1].default_value=.10;key.data.energy=1800;fill.data.energy=320;rim.data.energy=1600
+        bg.inputs[1].default_value=.45;key.data.energy=1900;fill.data.energy=300;rim.data.energy=1750
         if fl_obj:fl_obj.data.materials[0]=MACRO_BG
     else:
         if fl_obj:fl_obj.data.materials[0]=fl_orig
         key.data.energy=935;fill.data.energy=275;rim.data.energy=715
-    # 2. Pila apoyada sobre la mesa oscura con sombra de contacto real (sin flotar)
+    # 2. Ocultar jaula CNG siempre que el carenado blanco este puesto
+    if CNG_CAGE:CNG_CAGE.hide_render=not COL['T_cov'].hide_render
+    # 3. Pila apoyada sobre superficie oscura
     h_=mundo.HB2
     if not COL['SOLA'].hide_render and h_.location.z>.5:
         cam.location.z+=.452-h_.location.z;h_.location.z=.452;h_.rotation_euler=(0,0,h_.rotation_euler.z+3.6)
-    # 3. Cerrar el lado derecho de la calle (CERCA visible salvo los 1-2 objetos que tapan el objetivo)
+    # 4. Culling preciso en espacio de camara para CERCA: nunca tapa el primer plano (ej. 08380) pero cierra el fondo
     if not COL['CALLE'].hide_render:
         COL['CERCA'].hide_render=False
-        cp=cam.location;fwd=cam.rotation_euler.to_matrix()@V((0,0,-1))
+        cp=cam.location;rm=cam.rotation_euler.to_matrix().transposed()
         for o in COL['CERCA'].objects:
-            if o.name.startswith('vallas'):o.hide_render=False;continue
-            d_=o.location-cp;dist=d_.length;along=d_.dot(fwd)
-            # Ocultar solo si esta pegado a la camara o bloqueando justo delante en el lado -Y
-            tapa=(dist<12.5)or(0<along<18 and (d_-fwd*along).length<6.2 and cp.y<-5.5)
+            rel=rm@(o.location-cp)
+            dist=(o.location-cp).length
+            # Si esta cerca de la camara o en primer plano del lado -Y (a menos de 26m delante), ocultar
+            tapa=(dist<16.0)or(cp.y<-7.0 and rel.z<0 and -rel.z<28.0 and abs(rel.x)<-rel.z*.95+8.5)
             o.hide_render=tapa
-    # 4. Arreglar contacto de mano del operario en c_lever (1583..1698)
+    # 5. Contacto real de mano del operario en c_lever (1583..1698)
     if 1583<=f<1698 and GENTE.get(WK[0][0].name):
-        a_=GENTE[WK[0][0].name];WK[0][0].location=(-1.62,-1.72,0);WK[0][0].rotation_euler=(0,0,.22)
-        gira(a_,'upperarm_r',RX(-1.45)@RY(-.45));gira(a_,'lowerarm_r',RX(-.35));gira(a_,'upperarm_l',RX(-.1)@RY(1.18))
-    # 5. Quitar policias que quedaban dentro del camion en a_fire (6799..6910)
+        a_=GENTE[WK[0][0].name];WK[0][0].location=(-1.74,-1.84,0);WK[0][0].rotation_euler=(0,0,.08)
+        gira(a_,'upperarm_l',RX(-.95)@RY(.35));gira(a_,'lowerarm_l',RX(-.35))
+        gira(a_,'upperarm_r',RX(-.05)@RY(-.44));gira(a_,'lowerarm_r',RX(-.18))
+    # 6. Humo visible y realista saliendo de la tolva en a_smoke (6166..6308)
+    if 6166<=f<6308 and'incendio'in SIM:
+        sitio('incendio',0,f+21,(-1.35,0,1.45),5.2,pi,.85,True)
+        flash.location=(-1.4,-.4,2.0);flash.data.energy=900
+    # 7. Policias fuera del camion en a_fire (6799..6910)
     if 6799<=f<6910:
         for i,P in enumerate(PO):pp2(P,-14.8-i*1.1,4.6,-pi/2,None,(.1,.15))
-    # 6. Posicion de fuego sobre los tanques en a_roof (7464..7586)
+    # 8. Llamas realistas lamiendo los tanques en a_roof (7464..7586) sin taparlos con blobs blancos
     if 7464<=f<7586 and'incendio'in SIM:
-        sitio('incendio',2,f+19,(1.6,-.1,3.3),7.5,1.2,1.15,True)
-        flash.location=(1.8,-1.4,4.2);flash.data.energy=3800
-    # 7. En explosion (a_boom), hacer que bomberos se agachen/protejan
+        sitio('incendio',0,f+15,(-1.4,0,2.1),4.8,pi,.80,True)
+        sitio('incendio',1,f+55,(1.35,.25,3.45),3.6,pi+.2,.75,True)
+        if'hoguera'in SIM:sitio('hoguera',0,f+11,(1.75,-.2,3.65),1.7,.6,1.2,True)
+        flash.location=(1.6,-1.6,4.2);flash.data.energy=4200
+    # 9. Exposicion dramatica y bomberos protegiendose en a_boom (8340..8400)
     if 8340<=f<8400:
+        bg.inputs[1].default_value=.32;sun.data.energy=.9
         for i,P in enumerate(FF+PO):
             a_=GENTE.get(P[0].name)
-            if a_:gira(a_,'spine_02',RX(.35+.08*(i%3)));gira(a_,'upperarm_r',RX(-1.6)@RY(-.6));gira(a_,'lowerarm_r',RX(-1.1))
-    # 8. Que nada de la basura atraviese la chapa lateral del camion
+            if a_:gira(a_,'spine_02',RX(.25+.06*(i%3)));gira(a_,'upperarm_l',RX(-.85)@RY(.32));gira(a_,'lowerarm_l',RX(-.85))
+    # 10. Clamp de basura dentro de caja cerrada
     for o,*_ in T.load+T.hop:
         if o.location.z>-50:
             o.location.y=clamp(o.location.y,-.76,.76)
             if o.location.x<.3 and COL['T_near'].hide_render is False:o.location.z=clamp(o.location.z,.98,2.95);o.location.x=max(o.location.x,-1.70)
             if o.location.x>0:o.location.z=clamp(o.location.z,1.42,3.10)
 
-# ---------- compositor cinematografico (bloom natural de fuego/luces)
-def comp():
-    S.use_nodes=True;ct=S.node_tree
-    for n in list(ct.nodes):ct.nodes.remove(n)
-    rl=ct.nodes.new('CompositorNodeRLayers');gl=ct.nodes.new('CompositorNodeGlare');gl.glare_type='FOG_GLOW';gl.quality='HIGH';gl.threshold=1.8;gl.size=7;gl.mix=-.35
-    co=ct.nodes.new('CompositorNodeComposite')
-    ct.links.new(rl.outputs['Image'],gl.inputs['Image']);ct.links.new(gl.outputs['Image'],co.inputs['Image'])
-prueba('comp',comp)
-
-# ---------- motor de render (Cycles Metal GPU por defecto para realismo maximo)
-MOTOR=os.environ.get('MOTOR','CYCLES');SPP=int(os.environ.get('SPP','64'));S.render.engine=MOTOR
-S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=float(os.environ.get('EXPO','0.15'))
+# ---------- motor de render (EEVEE Next con raytracing + motion blur fisico)
+MOTOR=os.environ.get('MOTOR','BLENDER_EEVEE');SPP=int(os.environ.get('SPP','32'));S.render.engine=MOTOR
+S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=float(os.environ.get('EXPO','0.10'))
 ee.use_raytracing=True;ee.ray_tracing_options.resolution_scale='2';ee.taa_render_samples=SPP;ee.volumetric_tile_size='4';ee.volumetric_samples=96;ee.use_volumetric_shadows=True;ee.volumetric_start=.5;ee.volumetric_end=70
 S.render.use_motion_blur=True;S.render.motion_blur_shutter=.45
-
-def ciclos():
-    c=S.cycles;P=bpy.context.preferences.addons['cycles'].preferences;P.compute_device_type='METAL';P.get_devices()
-    for d in P.devices:d.use=d.type=='METAL'
-    c.device='GPU';c.samples=SPP;c.use_adaptive_sampling=True;c.adaptive_threshold=.025;c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE'
-    c.max_bounces=8;c.diffuse_bounces=4;c.glossy_bounces=4;c.transmission_bounces=6;c.volume_bounces=2;c.volume_step_rate=1.5;c.volume_max_steps=256
-if MOTOR=='CYCLES':prueba('ciclos',ciclos)
 
 print('OBJ',len(D.objects),'caras',sum(len(m.polygons)for m in D.meshes),round(time.time()-t0,1),flush=True)
 S.render.image_settings.file_format='PNG'
 
 def key_mov(fr):
-    # Claves en fr-1 y fr para motion blur fisico real en escombros y vehiculos en movimiento
     mov=[T.root,mundo.FE,mundo.CMP,cam]+[x[0]for x in mundo.DB if x[0].location.z>-50]+[o for o in mundo.TANK if o.location.z>-50]
     for o in mov:
         o.keyframe_insert('location',frame=fr);o.keyframe_insert('rotation_euler',frame=fr)
 
 for f in map(int,AR[2].split(',')):
-    # Frame previo para motion blur real
     if f>0:
         S.frame_set(f-1);upd(f-1);dentro(f-1);key_mov(f-1)
     S.frame_set(f);upd(f);dentro(f);key_mov(f)

@@ -1,0 +1,29 @@
+name: perfil
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        fr: ['100,101,102,440,441,442', '650,651,652,900,901,902']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Perfil
+        env:
+          PERFIL: '1'
+          FR: ${{ matrix.fr }}
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out 0 1 $FR 2>&1 | grep -E '^(P |OBJ)|rror|line '

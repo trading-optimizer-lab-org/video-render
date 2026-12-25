@@ -191,7 +191,18 @@ def belt(T):
         o.location=(x,y,z);o.rotation_euler=(rx,0,rz)
     people(T);return Vector(hero.location)
 FPS=24;CUT=[0,3.0,5.6,8.3,13.5,17.6,28.5,39.3,50.0]
+MODO={'cache':False,'suelta':False};_k=[None]
 def show(k):
+    if MODO['suelta']:
+        if _k[0]==k:return
+        for L,n in((NAVE,0),(AT,1),(GS,2)):
+            for o in L:
+                o.hide_render=False;dentro=o.name in C.objects
+                if n==k and not dentro:C.objects.link(o)
+                if n!=k and dentro:C.objects.unlink(o)
+        _k[0]=k;return
+    if MODO['cache']and _k[0]==k:return
+    _k[0]=k
     for L,n in((NAVE,0),(AT,1),(GS,2)):
         for o in L:o.hide_render=n!=k
 def upd(f):
@@ -220,7 +231,8 @@ def upd(f):
                 q=ease((fall-.5*r/39)/.45)if r<39 else 0;z=.38+(.55 if r<39 else 0)*(1-q)
                 if r>=39 or q>.5:m=off
             if fall>.6 and r==0:m=one;z=.93+.25*ease((fall-.6)/.6)
-            o.material_slots[0].material=m;o.location.z=z
+            if not(MODO['cache']or MODO['suelta'])or o.material_slots[0].material!=m:o.material_slots[0].material=m
+            o.location.z=z
         z=ease(p);look((GX+1.5-3*z,-19+1.5*z,15.5-1.2*z),(GX,-.6,0),36,11)
     if n==7:h=belt(u+2);q=ease((u-1)/7);look(h+Vector((2.0+3.2*q,-3.4-3.6*q,1.0+2.9*q)),h+Vector((-.4*q,.6*q,.1+.7*q)),36-6*q,2)
 S.render.resolution_x,S.render.resolution_y=1920,1080;S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=.25
@@ -228,6 +240,16 @@ S.render.engine='BLENDER_EEVEE';ee=S.eevee;ee.taa_render_samples=int(os.environ.
 S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;S.render.image_settings.file_format='JPEG';S.render.image_settings.quality=95
 total=int(CUT[-1]*FPS);fr=[int(x)for x in A[3].split(',')]if len(A)>3 else range(K0,total,KN)
 os.makedirs(out,exist_ok=True);print('OBJ',len(C.objects),'FR',len(fr),round(time.time()-t0,1),flush=True)
+if os.environ.get('PERFIL'):
+    def base():
+        ee.taa_render_samples=16;ee.use_shadows=True;S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;c.dof.use_dof=True;ee.light_threshold=.01;S.render.use_compositing=S.render.use_sequencer=True
+    V_=[('base',{},lambda:None,True),('singuardar',{},lambda:None,False),('cache',{'cache':True},lambda:None,True),('suelta',{'suelta':True},lambda:None,True),('minimo',{'suelta':True},lambda:(setattr(ee,'taa_render_samples',1),setattr(S.render,'resolution_percentage',10)),True),('sinsombras',{'suelta':True},lambda:setattr(ee,'use_shadows',False),True),('sindesenfoque',{'suelta':True},lambda:setattr(c.dof,'use_dof',False),True),('sinpersistir',{'suelta':True},lambda:setattr(S.render,'use_persistent_data',False),True),('sinpost',{'suelta':True},lambda:setattr(S.render,'use_compositing',False)or setattr(S.render,'use_sequencer',False),True)]
+    for nm,mo,fn,w in V_:
+        if MODO['suelta']and not mo.get('suelta'):[C.objects.link(o)for L in(NAVE,AT,GS)for o in L if o.name not in C.objects]
+        MODO.update(cache=False,suelta=False);MODO.update(mo);_k[0]=None;base();fn()
+        for f in fr:
+            t1=time.time();upd(f);bpy.context.view_layer.update();t2=time.time();S.render.filepath=H+out+'/%s_%05d.jpg'%(nm,f);bpy.ops.render.render(write_still=w);t3=time.time();print('P',nm,f,round(t2-t1,3),round(t3-t2,3),flush=True)
+    sys.exit(0)
 # comparativa de ajustes: CFG="nombre:muestras:rayos:escala_rayos:sombras:porcentaje,..."
 if os.environ.get('CFG'):
     for q in os.environ['CFG'].split(','):

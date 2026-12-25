@@ -1,0 +1,47 @@
+name: render
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: render
+env:
+  B: https://download.blender.org/release/Blender5.3
+  N: 10
+jobs:
+  frames:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P escena.py -- out ${{ matrix.k }} $N 2>&1 | grep -E '^(T |OBJ|FUSION)|rror'
+      - uses: actions/upload-artifact@v4
+        with: {name: 'f-${{ matrix.k }}', path: out, retention-days: 3, compression-level: 0}
+  video:
+    needs: frames
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'f-*', path: out, merge-multiple: true}
+      - name: Join
+        run: |
+          ls out | wc -l
+          test "$(ls out/*.jpg | wc -l)" -eq 1200
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+          ffmpeg -loglevel error -framerate 24 -i out/%05d.jpg -c:v libx264 -preset medium -crf 15 -pix_fmt yuv420p mudo.mp4
+          ls -la mudo.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: mudo, path: mudo.mp4, retention-days: 3, compression-level: 0}

@@ -100,7 +100,7 @@ if eng=='E':
 elif eng=='P':
     S.render.engine='CYCLES';S.cycles.device='CPU';S.cycles.samples=int(A[4]);S.cycles.use_denoising=True;S.cycles.use_adaptive_sampling=True
 else:
-    S.render.engine='CYCLES';p=bpy.context.preferences.addons['cycles'].preferences;p.compute_device_type='CUDA';p.get_devices();[setattr(v,'use',v.type=='CUDA')for v in p.devices];print('DEV',[(v.name,v.type)for v in p.devices]);S.cycles.device='GPU';S.cycles.samples=int(A[4]);S.cycles.use_denoising=True
+    S.render.engine='CYCLES';p=bpy.context.preferences.addons['cycles'].preferences;KD=os.environ.get('CDEV','CUDA');p.compute_device_type=KD;p.get_devices();[setattr(v,'use',v.type==KD)for v in p.devices];print('DEV',[(v.name,v.type)for v in p.devices]);S.cycles.device='GPU';S.cycles.samples=int(A[4]);S.cycles.use_denoising=True
 S.render.resolution_percentage=int(os.environ.get('PCT','100'));S.render.use_persistent_data=True;S.render.image_settings.file_format='JPEG';S.render.image_settings.quality=95
 try:print('GPU',gpu.platform.renderer_get(),gpu.platform.backend_type_get())
 except Exception as x:print('GPU?',x)

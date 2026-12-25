@@ -1,0 +1,20 @@
+name: incendio
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  simula:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simular
+        env: {B: 'https://download.blender.org/release/Blender5.3', GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP"; F=blender-5.3.1-linux-x64.tar.xz; curl -fsSLO --retry 3 $B/$F; curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep "$F" | sha256sum -c; tar xf $F
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 >/dev/null
+          U=$(curl -fsSL -A generic-client https://api.polyhaven.com/files/autoshop_01 | python3 -c "import json,sys;print(json.load(sys.stdin)['hdri']['4k']['hdr']['url'])"); curl -fsSL -A generic-client -o autoshop4k.hdr "$U"; gh release upload activos --clobber -R $GITHUB_REPOSITORY autoshop4k.hdr
+          blender-5.3.1-linux-x64/blender -b --factory-startup -P "$GITHUB_WORKSPACE/activos/incendio.py" -- "$PWD/sim" 176 170 2>&1 | grep -aE 'BAKE|rror|File' 
+          find sim -name '*.vdb' | head -3; mkdir incendio; find sim/data -name 'fluid_data_*.vdb' -exec mv {} incendio/ \; ; rm -f incendio/fluid_data_00[0-3]?.vdb; ls incendio | wc -l; du -sh incendio
+          tar cf vdb_incendio.tar incendio; gh release upload activos --clobber -R $GITHUB_REPOSITORY vdb_incendio.tar

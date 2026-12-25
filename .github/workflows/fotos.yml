@@ -1,0 +1,35 @@
+name: fotos
+on:
+  workflow_dispatch:
+    inputs:
+      casos: {description: 'Lista JSON de motor:muestras', default: '["CYCLES:32","CYCLES:96","BLENDER_EEVEE:32"]'}
+permissions:
+  contents: read
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  foto:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        c: ${{ fromJSON(inputs.casos) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render
+        env: {CASO: '${{ matrix.c }}'}
+        run: |
+          set -o pipefail
+          python3 camion/baja.py "$RUNNER_TEMP/ph"; mkdir -p out
+          MOTOR="${CASO%%:*}" SPP="${CASO##*:}" "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P camion/calidad.py -- "$RUNNER_TEMP/ph" "$PWD/out" 2>&1 | grep -E '^(R |GPU|falta)|rror'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'f-${{ strategy.job-index }}', path: out, retention-days: 3}

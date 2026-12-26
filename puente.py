@@ -4,23 +4,14 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 SO = os.environ['SO']
-ESCENA = os.path.abspath('camion/escena.py').replace('\\', '/')
 OUT = os.path.abspath('salida'); os.makedirs(OUT, exist_ok=True)
 TIEMPOS = {}
 
-CARGAR = f"""
-import sys, os
-ruta = r'{ESCENA}'
-sys.path.insert(0, os.path.dirname(ruta))
-g = {{'__file__': ruta, '__name__': 'escena'}}
-exec(compile(open(ruta).read(), ruta, 'exec'), g)
-bpy.app.driver_namespace['E'] = g
-n, a, b = g['TM'][0]
-g['upd'](int(a + (b - a) * .5))
+CARGAR = """import bpy
 for area in bpy.context.screen.areas:
     if area.type == 'VIEW_3D':
         area.spaces.active.region_3d.view_perspective = 'CAMERA'
-print('OBJETOS', len(bpy.data.objects), 'PLANOS', len(g['TM']), n)
+print('OBJETOS', len(bpy.data.objects))
 """
 
 
@@ -40,8 +31,8 @@ async def llama(s, etiqueta, tool, args):
             textos.append(c.text)
     if imagen:
         open(f'{OUT}/{etiqueta}.png', 'wb').write(imagen)
-    TIEMPOS[etiqueta] = {'seg': seg, 'error': bool(r.isError), 'imagen': bool(imagen)}
-    print(etiqueta, seg, 'ERROR' if r.isError else 'ok', ' '.join(textos)[:600], flush=True)
+    TIEMPOS[etiqueta] = {'seg': seg, 'error': bool(getattr(r, 'is_error', getattr(r, 'isError', False))), 'imagen': bool(imagen)}
+    print(etiqueta, seg, 'ERROR' if TIEMPOS[etiqueta]['error'] else 'ok', ' '.join(textos)[:600], flush=True)
     return r, ' '.join(textos), imagen
 
 

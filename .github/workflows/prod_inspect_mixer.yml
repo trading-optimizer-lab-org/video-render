@@ -1,0 +1,64 @@
+name: prod-inspect-mixer
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Blender 5.3.1 Linux
+        env:
+          B: https://download.blender.org/release/Blender5.3
+        run: |
+          cd "$RUNNER_TEMP"
+          F=blender-5.3.1-linux-x64.tar.xz
+          curl -fsSLO --retry 3 "$B/$F"
+          curl -fsSL --retry 3 "$B/blender-5.3.1.sha256" | grep "$F" | sha256sum -c
+          tar xf "$F"
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 >/dev/null
+      - name: Download & inspect mixer-truck.glb
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          urls = [
+              "https://vinish-models.pages.dev/construction/mixer-truck.glb",
+              "https://models.vinish.dev/construction/mixer-truck.glb",
+              "https://vinish-models.pages.dev/construction/cement-mixer.glb",
+              "https://models.vinish.dev/construction/cement-mixer.glb",
+          ]
+          for u in urls:
+              try:
+                  req = urllib.request.Request(u, headers={"User-Agent": "video-scene", "Referer": "https://vinish.dev/"})
+                  data = urllib.request.urlopen(req, timeout=60).read()
+                  name = u.split("/")[-1]
+                  out = f"/tmp/{name}"
+                  if not os.path.exists(out):
+                      open(out, "wb").write(data)
+                  print(f"OK {u} -> {len(data)} bytes")
+              except Exception as e:
+                  print(f"FAIL {u} -> {e}")
+          PY
+          ls -lh /tmp/*.glb || true
+          cat > /tmp/inspect_glb.py <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          for fn in ["mixer-truck.glb", "cement-mixer.glb"]:
+              p = f"/tmp/{fn}"
+              if not os.path.exists(p): continue
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              bpy.ops.import_scene.gltf(filepath=p)
+              bpy.context.view_layer.update()
+              objs = [o for o in bpy.data.objects if o.type == 'MESH']
+              print(f"\n=== {fn}: {len(objs)} mesh objects ===")
+              tot_tris = 0
+              for o in objs:
+                  pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+                  xs = [q.x for q in pts]; ys = [q.y for q in pts]; zs = [q.z for q in pts]
+                  tris = sum(max(0, len(poly.vertices)-2) for poly in o.data.polygons)
+                  tot_tris += tris
+                  mats = [m.name for m in o.data.materials if m]
+                  print(f"  {o.name:<32} tris={tris:>7} size=({max(xs)-min(xs):.2f},{max(ys)-min(ys):.2f},{max(zs)-min(zs):.2f}) mats={mats[:3]}")
+              print(f"TOTAL TRIS: {tot_tris}")
+          PY
+          "$RUNNER_TEMP/blender-5.3.1-linux-x64/blender" -b --factory-startup -P /tmp/inspect_glb.py 2>&1 | grep -E "^(===|  |TOTAL|OK |FAIL )" || true

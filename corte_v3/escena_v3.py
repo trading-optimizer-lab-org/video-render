@@ -171,7 +171,7 @@ M_STEEL_PLATE = make_pbr_tex_mat('v3_metal_plate', TEX['mp_diff'], TEX['mp_rough
 M_RUST_STEEL = make_pbr_tex_mat('v3_rust_steel', TEX['rust_diff'], TEX['rust_rough'], TEX['rust_nor'],
                                 scale=0.90, rough_mult=0.88, tint=(0.32, 0.18, 0.10), tint_fac=0.25,
                                 nor_strength=1.25, metal_val=0.35)
-M_CUT_RIM = make_solid_mat('v3_cut_rim', (0.86, 0.15, 0.006), metallic=0.0, rough=0.28, coat=0.35)
+M_CUT_RIM = make_solid_mat('v3_cut_rim', (0.76, 0.11, 0.004), metallic=0.0, rough=0.30, coat=0.32)
 M_CHROME = make_solid_mat('v3_chrome', (0.92, 0.94, 0.97), metallic=1.0, rough=0.05)
 M_DARK_STEEL = make_solid_mat('v3_dark_steel', (0.11, 0.12, 0.14), metallic=0.95, rough=0.32)
 M_HYD_BARREL = make_solid_mat('v3_hyd_barrel', (0.16, 0.20, 0.24), metallic=0.85, rough=0.28, coat=0.35)
@@ -228,40 +228,49 @@ for M in D.materials:
         bsdf.inputs['Emission Color'].default_value = (0.95, 0.05, 0.02, 1.0)
         bsdf.inputs['Emission Strength'].default_value = 2.2
 
-# --- CORTE LATERAL LIMPIO EN BMESH (SIN BOOLEAN QUE EXPLOTE) ---
-# Ventana de corte sobre la pared derecha (-X, lado camara) de la caja compactadora
-cut_y0 = -1.05
-cut_y1 = 3.28
-cut_z0 = 1.56
-cut_z1 = 3.08
+# --- CORTE LATERAL LIMPIO EN BMESH (SIN BOOLEAN NI TRIANGULOS COLGANDO) ---
+# Borra cualquier cara que tenga al menos un vertice dentro de la ventana de corte
+# (asi se eliminan todas las costillas diagonales largas) y luego coloca el marco naranja
+# justo en el borde real de la chapa para cerrar limpio.
+cut_y0 = -0.82
+cut_y1 = 2.98
+cut_z0 = 1.60
+cut_z1 = 3.04
 cut_x_max = -0.18
 
-def cutaway_shell(obj, x_max, y0, y1, z0, z1):
+def cutaway_shell(obj, x_max, y0, y1, z0, z1, match_any=True):
     if obj is None:
-        return 0, None
+        return 0, None, y0, y1
     mw = obj.matrix_world
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.faces.ensure_lookup_table()
     to_del = []
-    min_x_removed = 999.0
+    min_x = 999.0
+    actual_y0 = 999.0
+    actual_y1 = -999.0
     for f in bm.faces:
-        wc = mw @ f.calc_center_median()
-        if wc.x < x_max and (y0 <= wc.y <= y1) and (z0 <= wc.z <= z1):
+        pts = [mw @ v.co for v in f.verts]
+        hits = [p for p in pts if p.x < x_max and (y0 <= p.y <= y1) and (z0 <= p.z <= z1)]
+        if (hits and match_any) or (len(hits) == len(pts)):
             to_del.append(f)
-            if wc.x < min_x_removed:
-                min_x_removed = wc.x
+            for p in pts:
+                if p.x < x_max:
+                    min_x = min(min_x, p.x)
+                    if z0 <= p.z <= z1:
+                        actual_y0 = min(actual_y0, p.y)
+                        actual_y1 = max(actual_y1, p.y)
     if to_del:
         bmesh.ops.delete(bm, geom=to_del, context='FACES')
         bm.to_mesh(obj.data)
         obj.data.update()
     bm.free()
-    return len(to_del), (min_x_removed if min_x_removed < 900 else None)
+    return len(to_del), (min_x if min_x < 900 else None), (actual_y0 if actual_y0 < 900 else y0), (actual_y1 if actual_y1 > -900 else y1)
 
-del_b, wall_x_b = cutaway_shell(body_obj, cut_x_max, cut_y0, cut_y1, cut_z0, cut_z1)
-del_t, wall_x_t = cutaway_shell(tailgate_obj, cut_x_max, cut_y0, cut_y1, cut_z0, cut_z1)
+del_b, wall_x_b, ay0_b, ay1_b = cutaway_shell(body_obj, cut_x_max, cut_y0, cut_y1, cut_z0, cut_z1, match_any=True)
+del_t, wall_x_t, _, _ = cutaway_shell(tailgate_obj, cut_x_max, cut_y0, 2.75, cut_z0, cut_z1, match_any=True)
 wall_x = wall_x_b if wall_x_b is not None else -1.24
-print(f'CUT_BMESH body_del={del_b} tail_del={del_t} wall_x={wall_x:.3f}', flush=True)
+print(f'CUT_BMESH body_del={del_b} tail_del={del_t} wall_x={wall_x:.3f} actual_y=[{ay0_b:.2f},{ay1_b:.2f}]', flush=True)
 
 # --- INTERIOR MECANICO REALISTA ---
 col_int = D.collections.new('INTERIOR_V3')
@@ -308,11 +317,11 @@ def add_cyl_between(name, p0, p1, radius, mat, segs=24):
     return o
 
 # Marco industrial naranja limpio bordeando la ventana de corte (simula espesor real de chapa)
-rim_x = wall_x + 0.05
-rim_t = 0.055
-rim_d = 0.14
-add_box('cut_rim_bot', rim_x, (cut_y0+cut_y1)*0.5, cut_z0 + rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.06, rim_t, M_CUT_RIM, bevel=0.008)
-add_box('cut_rim_top', rim_x, (cut_y0+cut_y1)*0.5, cut_z1 - rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.06, rim_t, M_CUT_RIM, bevel=0.008)
+rim_x = wall_x + 0.08
+rim_t = 0.06
+rim_d = 0.24
+add_box('cut_rim_bot', rim_x, (cut_y0+cut_y1)*0.5, cut_z0 + rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.08, rim_t, M_CUT_RIM, bevel=0.008)
+add_box('cut_rim_top', rim_x, (cut_y0+cut_y1)*0.5, cut_z1 - rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.08, rim_t, M_CUT_RIM, bevel=0.008)
 add_box('cut_rim_front', rim_x, cut_y0 + rim_t*0.5, (cut_z0+cut_z1)*0.5, rim_d, rim_t, (cut_z1-cut_z0), M_CUT_RIM, bevel=0.008)
 add_box('cut_rim_rear', rim_x, cut_y1 - rim_t*0.5, (cut_z0+cut_z1)*0.5, rim_d, rim_t, (cut_z1-cut_z0), M_CUT_RIM, bevel=0.008)
 
@@ -574,11 +583,11 @@ def set_frame_state(f):
             bsdf.inputs['Emission Strength'].default_value = 5.0 + 8.0 * (0.5 + 0.5 * math.sin(f * 0.45))
 
     # Encuadre 3/4 amplio con aire por los 4 lados (cabina + corte + ruedas + trasera)
-    loc = Vector((-8.85, -6.10, 2.85)).lerp(Vector((-7.15, -3.45, 2.48)), ep)
-    tgt = Vector((-0.05, 0.15, 1.78)).lerp(Vector((0.05, 0.58, 1.88)), ep)
+    loc = Vector((-9.35, -6.25, 2.86)).lerp(Vector((-7.85, -3.75, 2.52)), ep)
+    tgt = Vector((-0.05, 0.12, 1.76)).lerp(Vector((0.05, 0.48, 1.84)), ep)
     cam.location = loc
     cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.lens = 34.0 + 3.5 * ep
+    cam.data.lens = 34.0 + 3.0 * ep
     cam.data.dof.focus_distance = (tgt - loc).length
 
 rx, ry = map(int, os.environ.get('RES', '1280x720').split('x'))

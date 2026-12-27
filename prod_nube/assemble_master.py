@@ -365,7 +365,10 @@ def main() -> int:
     bd = run(["ffmpeg", "-reinit_filter", "0", "-i", str(final_mp4), "-vf", "blackdetect=d=0.25:pix_th=0.05", "-an", "-f", "null", "-"], capture=True)
     fd = run(["ffmpeg", "-reinit_filter", "0", "-i", str(final_mp4), "-vf", "freezedetect=n=0.002:d=2.5", "-an", "-f", "null", "-"], capture=True)
     black_hits = len(re.findall(r"black_start:", bd.stderr))
-    freeze_hits = len(re.findall(r"freeze_start:", fd.stderr))
+    freeze_starts = [float(x) for x in re.findall(r"freeze_start:\s*([0-9.]+)", fd.stderr)]
+    freeze_durs = [float(x) for x in re.findall(r"freeze_duration:\s*([0-9.]+)", fd.stderr)]
+    freeze_hits = len(freeze_starts)
+    freeze_ranges = [{"start": round(s, 2), "dur": round(freeze_durs[i], 2) if i < len(freeze_durs) else None} for i, s in enumerate(freeze_starts)]
 
     sheet = out_dir / "hoja_qa_final.jpg"
     # Sample ~30 evenly spaced frames into a crisp 6x5 overview + 2s hook sheet
@@ -429,6 +432,7 @@ def main() -> int:
         "loudnorm_tp": lufs_stats.get("input_tp"),
         "black_hits": black_hits,
         "freeze_hits_gt_2p5s": freeze_hits,
+        "freeze_ranges": freeze_ranges,
         "whisper_match_pct": whisper_match,
     }
     (out_dir / "qa_final.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")

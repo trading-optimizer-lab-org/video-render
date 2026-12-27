@@ -98,9 +98,15 @@ def wrap_html(eyebrow: str, title: str, badge: str, accent: str, body_html: str,
       if (pbar) pbar.style.width = (clamp(p,0,1)*100).toFixed(2) + '%';
       const hdr = document.getElementById('hdr');
       if (hdr) {{
-        const hi = easeOut(t / 0.45);
+        const hi = easeOut(t / 0.35);
         hdr.style.opacity = hi.toFixed(3);
-        hdr.style.transform = 'translateY(' + ((1-hi)*14).toFixed(1) + 'px)';
+        hdr.style.transform = 'translateY(' + ((1-hi)*12).toFixed(1) + 'px)';
+      }}
+      const stg = document.querySelector('.stage');
+      if (stg) {{
+        const sc = 1.0 + clamp(p, 0, 1) * 0.032;
+        stg.style.transform = 'scale(' + sc.toFixed(4) + ')';
+        stg.style.transformOrigin = '50% 50%';
       }}
       {js}
     }};

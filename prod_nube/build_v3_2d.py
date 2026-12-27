@@ -35,8 +35,10 @@ function easeOut(x){{return 1-Math.pow(1-Math.min(1,Math.max(0,x)),3);}}
 function clamp(x,a,b){{return Math.min(b,Math.max(a,x));}}
 window.setFrame=function(t,dur,p){{
   document.getElementById('pb').style.width=(clamp(p,0,1)*100).toFixed(2)+'%';
-  const h=easeOut(t/0.4); const hdr=document.getElementById('hdr');
-  hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*12).toFixed(1)+'px)';
+  const h=easeOut(t/0.35); const hdr=document.getElementById('hdr');
+  hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*10).toFixed(1)+'px)';
+  const stg=document.querySelector('.stage');
+  if(stg){{const sc=1.0+clamp(p,0,1)*0.032;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
   {js}
 }};
 window.setFrame(0,10,0);

@@ -108,20 +108,7 @@ jobs:
           TCOUNT=$(ls work/thumbs_html/*.html 2>/dev/null | wc -l)
           echo "Thumbnail HTMLs: $TCOUNT"
           if [ "$TCOUNT" -gt 0 ]; then
-            node - <<'JS'
-            const path = require('path'), fs = require('fs');
-            const { chromium } = require('./prod_nube/node_modules/playwright');
-            (async () => {
-              const b = await chromium.launch({ headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
-              const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-              const dir = path.resolve('work/thumbs_html');
-              for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html')).sort()) {
-                await p.goto('file://' + path.join(dir, f), { waitUntil: 'load' });
-                await p.screenshot({ path: path.resolve('work/out/thumbs', f.replace('.html', '.png')) });
-              }
-              await b.close();
-            })();
-            JS
+            node prod_nube/render_thumbs.mjs work/thumbs_html work/out/thumbs
             mkdir -p work/raw_th
             cp work/out/thumbs/*.png work/raw_th/
             ffmpeg -y -v error -pattern_type glob -i 'work/raw_th/*.png' \

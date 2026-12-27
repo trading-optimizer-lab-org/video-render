@@ -321,11 +321,11 @@ for zf in (0.14, ch - 0.14):
     add_beveled_box('B2_BeamBack', (cw + 0.16, 0.22, 0.26), (0, hc, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
     add_beveled_box('B2_BeamLeft', (0.22, cw + 0.16, 0.26), (-hc, 0, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
     add_beveled_box('B2_BeamRight', (0.22, cw + 0.16, 0.26), (hc, 0, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
-# Overhead monorail beam shifted cleanly ABOVE the incoming mast top (zero collision with B2_NewMast!)
-for sx in (-hc + 0.05, hc - 0.05):
-    add_cyl(f'B2_RamBody_{sx}', 0.11, 2.2, (sx, -hc - 0.28, 1.4), COL_B2, MAT_DARK_STEEL, segs=24, bevel=0.01, parent=B2_CAGE)
-    add_cyl(f'B2_RamRod_{sx}', 0.068, 2.5, (sx, -hc - 0.28, 2.95), COL_B2, MAT_CHROME, segs=24, bevel=0.008, parent=B2_CAGE)
-    add_cyl(f'B2_RamCollar_{sx}', 0.15, 0.22, (sx, -hc - 0.28, 2.52), COL_B2, MAT_SLEEVE_AMBER, segs=24, bevel=0.01, parent=B2_CAGE)
+# Twin hydraulic rams placed cleanly on LEFT/RIGHT sides (zero overlap with front mast-insertion slot!)
+for sx in (-hc - 0.28, hc + 0.28):
+    add_cyl(f'B2_RamBody_{sx}', 0.11, 2.2, (sx, 0.0, 1.4), COL_B2, MAT_DARK_STEEL, segs=24, bevel=0.01, parent=B2_CAGE)
+    add_cyl(f'B2_RamRod_{sx}', 0.068, 2.5, (sx, 0.0, 2.95), COL_B2, MAT_CHROME, segs=24, bevel=0.008, parent=B2_CAGE)
+    add_cyl(f'B2_RamCollar_{sx}', 0.15, 0.22, (sx, 0.0, 2.52), COL_B2, MAT_SLEEVE_AMBER, segs=24, bevel=0.01, parent=B2_CAGE)
 add_beveled_box('B2_Walk', (0.7, cw + 0.4, 0.08), (hc + 0.35, 0, 0.25), COL_B2, MAT_DARK_STEEL, bevel=0.008, parent=B2_CAGE)
 
 B2_NEW = build_lattice_section('B2_NewMast', COL_B2, MAT_NEW_MAST, width=1.74, height=2.92, origin=(OX2, -4.6, 6.04))
@@ -338,7 +338,7 @@ add_area('B2_Fill', (OX2 + 6.5, -6.5, 4.8), (OX2, 0.0, 4.8), 480, (0.86, 0.90, 0
 # =========================================================================
 OX3 = 400.0
 COL_B3 = get_col('SCENE_B3')
-add_beveled_box('B3_BackWall', (18, 0.4, 14), (OX3, 3.6, 1.5), COL_B3, MAT_DARK_STEEL, bevel=0)
+add_beveled_box('B3_BackWall', (46, 0.4, 24), (OX3, 3.6, 2.0), COL_B3, MAT_DARK_STEEL, bevel=0)
 add_beveled_box('B3_Floor', (18, 12, 0.4), (OX3, 0, -1.6), COL_B3, MAT_ASPH, bevel=0)
 
 add_cyl('B3_LowerChord', 0.24, 2.2, (OX3, 0, -0.5), COL_B3, MAT_MAST_FIXED, segs=32, bevel=0.015)

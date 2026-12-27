@@ -1,0 +1,144 @@
+name: prod-silent-assemble
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag containing src_bundle.tar'
+        required: true
+      out_name:
+        description: 'Output silent MP4 filename'
+        required: true
+      skip_thumbs:
+        description: 'Skip HTML thumbnail rendering'
+        default: 'false'
+permissions:
+  contents: write
+jobs:
+  assemble-silent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (ffmpeg, playwright, python)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
+          pip install -q numpy
+          cd prod_nube
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium
+      - name: Pull video source bundle from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work/dl work/src work/media/rendered_2d work/media/rendered_3d work/media/flow work/media/stock work/html2d work/thumbs_html work/out/thumbs
+          gh release download "${{ inputs.release_tag }}" -p "src_bundle.tar" -D work/dl
+          tar xf work/dl/src_bundle.tar -C work/src
+          [ -d work/src/flow ] && cp -r work/src/flow/. work/media/flow/ || true
+          [ -d work/src/stock ] && cp -r work/src/stock/. work/media/stock/ || true
+          [ -d work/src/rendered_3d ] && cp -r work/src/rendered_3d/. work/media/rendered_3d/ || true
+          ls -lh work/src
+      - name: Generate & pre-check 2D HTML scenes
+        run: |
+          if [ -f work/src/build_2d.py ]; then
+            python3 work/src/build_2d.py --out-dir work/html2d || python3 work/src/build_2d.py
+            if [ -d work/src/html2d ] && [ -z "$(ls -A work/html2d)" ]; then cp -r work/src/html2d/. work/html2d/; fi
+          elif [ -d work/src/html2d ]; then
+            cp -r work/src/html2d/. work/html2d/
+          fi
+          COUNT=$(ls work/html2d/*.html 2>/dev/null | wc -l)
+          echo "2D HTML scenes: $COUNT"
+          if [ "$COUNT" -gt 0 ]; then
+            node prod_nube/check_2d_layout.mjs --dir work/html2d --out work/out/layout_qa.json
+            cat work/out/layout_qa.json | head -n 40
+          fi
+      - name: Render 2D scenes (Playwright 1080p 24fps, 4 workers)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess, concurrent.futures
+
+          tl = json.loads(pathlib.Path("work/src/timeline_estimated.json").read_text(encoding="utf-8"))
+          if isinstance(tl, dict):
+              for k in ("shots", "scenes", "timeline", "items"):
+                  if isinstance(tl.get(k), list):
+                      tl = tl[k]
+                      break
+          dur_map = {}
+          for s in tl:
+              sid = str(s.get("id", "")).strip()
+              dur = float(s.get("est_duration_s") or s.get("duration") or 5.0)
+              if sid:
+                  dur_map[sid] = dur
+                  dur_map[f"scene_{sid}"] = dur
+              asset = str(s.get("asset", "") or "").strip()
+              if asset:
+                  dur_map[pathlib.Path(asset).stem] = dur
+
+          htmls = sorted(pathlib.Path("work/html2d").glob("*.html"))
+          def render_one(hp):
+              stem = hp.stem
+              dur = dur_map.get(stem, 6.0)
+              out = f"work/media/rendered_2d/{stem}.mp4"
+              subprocess.check_call([
+                  "node", "prod_nube/render_2d.mjs",
+                  "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"
+              ])
+              return stem
+
+          if htmls:
+              with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                  res = list(ex.map(render_one, htmls))
+              print("Rendered 2D shots:", len(res))
+          else:
+              print("No 2D HTML shots to render")
+          PY
+      - name: Render thumbnails (HTML -> PNG + 168x94 & B&W sheets)
+        if: ${{ inputs.skip_thumbs != 'true' }}
+        run: |
+          if [ -f work/src/build_thumbs.py ]; then
+            python3 work/src/build_thumbs.py --out-dir work/thumbs_html || python3 work/src/build_thumbs.py
+          fi
+          [ -d work/src/thumbs_html ] && cp -rn work/src/thumbs_html/. work/thumbs_html/ || true
+          TCOUNT=$(ls work/thumbs_html/*.html 2>/dev/null | wc -l)
+          echo "Thumbnail HTMLs: $TCOUNT"
+          if [ "$TCOUNT" -gt 0 ]; then
+            node - <<'JS'
+            const path = require('path'), fs = require('fs');
+            const { chromium } = require('./prod_nube/node_modules/playwright');
+            (async () => {
+              const b = await chromium.launch({ headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
+              const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+              const dir = path.resolve('work/thumbs_html');
+              for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html')).sort()) {
+                await p.goto('file://' + path.join(dir, f), { waitUntil: 'load' });
+                await p.screenshot({ path: path.resolve('work/out/thumbs', f.replace('.html', '.png')) });
+              }
+              await b.close();
+            })();
+            JS
+            mkdir -p work/raw_th
+            cp work/out/thumbs/*.png work/raw_th/
+            ffmpeg -y -v error -pattern_type glob -i 'work/raw_th/*.png' \
+              -vf "scale=168:94:flags=lanczos,tile=3x1:padding=8:margin=8:color=0x0D1117" \
+              -frames:v 1 work/out/thumbs/sheet_mobile_168x94.png || true
+            ffmpeg -y -v error -pattern_type glob -i 'work/raw_th/*.png' \
+              -vf "format=gray,scale=426:240:flags=lanczos,tile=3x1:padding=8:margin=8:color=0x0D1117" \
+              -frames:v 1 work/out/thumbs/sheet_bw_contrast.png || true
+          fi
+      - name: Assemble silent 1080p 24fps master + QA sheets
+        run: |
+          python3 prod_nube/assemble_silent.py \
+            --timeline work/src/timeline_estimated.json \
+            --media-dir work/media \
+            --out-dir work/out \
+            --out-name "${{ inputs.out_name }}"
+      - name: Upload final silent bundle to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf work/out/_shots work/out/_concat.txt
+          tar cf final_bundle.tar -C work/out .
+          ls -lh final_bundle.tar
+          gh release upload "${{ inputs.release_tag }}" final_bundle.tar --clobber

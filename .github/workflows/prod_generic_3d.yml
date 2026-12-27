@@ -1,0 +1,118 @@
+name: prod-generic-3d
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag containing escena_3d.py'
+        required: true
+      mode:
+        description: 'previews7, animatic or full'
+        default: 'previews7'
+      res:
+        description: 'WxH'
+        default: '640x360'
+      spp:
+        description: 'Cycles samples'
+        default: '28'
+      total_frames:
+        description: 'Total frames for animatic/full (split across 16 Macs)'
+        default: '192'
+      out_prefix:
+        description: 'Output filename prefix'
+        default: 'scene3d'
+permissions:
+  contents: write
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  previews7:
+    if: ${{ inputs.mode == 'previews7' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download escena_3d.py from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p src out_prev
+          gh release download "${{ inputs.release_tag }}" -p "escena_3d.py" -D src
+      - name: Install Blender 5.3.1 Mac ARM64
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "$B/blender-5.3.1-macos-arm64.dmg"
+          curl -fsSL --retry 3 "$B/blender-5.3.1.sha256" | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render 7 blind-review previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 \
+            -P src/escena_3d.py -- previews7 out_prev "${{ inputs.res }}" "${{ inputs.spp }}"
+          tar cf "${{ inputs.out_prefix }}_previews7.tar" -C out_prev .
+          gh release upload "${{ inputs.release_tag }}" "${{ inputs.out_prefix }}_previews7.tar" --clobber
+
+  render16:
+    if: ${{ inputs.mode != 'previews7' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        idx: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - name: Download escena_3d.py from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p src "chunk_${{ matrix.idx }}"
+          gh release download "${{ inputs.release_tag }}" -p "escena_3d.py" -D src
+      - name: Install Blender 5.3.1 Mac ARM64
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "$B/blender-5.3.1-macos-arm64.dmg"
+          curl -fsSL --retry 3 "$B/blender-5.3.1.sha256" | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render chunk
+        run: |
+          TF=${{ inputs.total_frames }}
+          CHUNK=$(( (TF + 15) / 16 ))
+          START=$(( ${{ matrix.idx }} * CHUNK ))
+          END=$(( START + CHUNK ))
+          if [ "$END" -gt "$TF" ]; then END=$TF; fi
+          if [ "$START" -lt "$END" ]; then
+            "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 \
+              -P src/escena_3d.py -- range "chunk_${{ matrix.idx }}" "${{ inputs.res }}" "${{ inputs.spp }}" "$START" "$END"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen3d-${{ inputs.out_prefix }}-${{ inputs.mode }}-${{ matrix.idx }}
+          path: chunk_${{ matrix.idx }}
+          retention-days: 2
+          compression-level: 0
+
+  stitch:
+    needs: render16
+    if: ${{ always() && inputs.mode != 'previews7' && needs.render16.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Stitch frames & upload MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p all_frames
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -D dl_chunks
+          find dl_chunks -name 'f_*.png' -exec mv {} all_frames/ \;
+          ls all_frames/f_*.png | wc -l
+          ffmpeg -y -v error -framerate 24 -i all_frames/f_%04d.png \
+            -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart \
+            "${{ inputs.out_prefix }}_${{ inputs.mode }}.mp4"
+          ffmpeg -y -v error -i "${{ inputs.out_prefix }}_${{ inputs.mode }}.mp4" \
+            -vf "fps=1.5,scale=384:-1,tile=4x3:padding=4:margin=4" -frames:v 1 -q:v 3 \
+            "${{ inputs.out_prefix }}_${{ inputs.mode }}_sheet.jpg"
+          gh release upload "${{ inputs.release_tag }}" \
+            "${{ inputs.out_prefix }}_${{ inputs.mode }}.mp4" \
+            "${{ inputs.out_prefix }}_${{ inputs.mode }}_sheet.jpg" \
+            --repo "${{ github.repository }}" --clobber

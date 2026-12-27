@@ -361,57 +361,73 @@ for rx in (-0.42, 0.42):
     add_box(f'int_rail_{rx:.2f}', rx, (in_y0+in_y1)*0.5, in_z_floor + 0.07,
             0.09, (in_y1-in_y0-0.12), 0.07, M_DARK_STEEL, bevel=0.008)
 
-# Placa eyectora pesada (tercio delantero)
-eject_y = in_y0 + 1.12
-add_box('eject_plate', -0.05, eject_y, in_z_floor + 0.72,
-        1.98, 0.15, 1.28, M_RUST_STEEL, bevel=0.02)
-add_box('eject_frame_top', -0.05, eject_y - 0.07, in_z_floor + 1.28,
+# Placa eyectora pesada (tercio delantero -> pared fija contra la que se aplasta la basura)
+eject_y = in_y0 + 0.62
+add_box('eject_plate', -0.05, eject_y, in_z_floor + 0.68,
+        1.98, 0.15, 1.24, M_RUST_STEEL, bevel=0.02)
+add_box('eject_frame_top', -0.05, eject_y - 0.07, in_z_floor + 1.22,
         1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
-add_box('eject_frame_mid', -0.05, eject_y - 0.07, in_z_floor + 0.68,
+add_box('eject_frame_mid', -0.05, eject_y - 0.07, in_z_floor + 0.64,
         1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
-add_box('eject_frame_bot', -0.05, eject_y - 0.07, in_z_floor + 0.16,
+add_box('eject_frame_bot', -0.05, eject_y - 0.07, in_z_floor + 0.14,
         1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
 
-# Cilindro hidraulico telescopico central de 3 etapas (empuja la placa eyectora)
-cyl_z = in_z_floor + 0.68
-add_cyl_between('eject_cyl_1', (-0.05, in_y0 + 0.06, cyl_z), (-0.05, eject_y - 0.48, cyl_z), 0.092, M_HYD_BARREL)
-add_cyl_between('eject_collar', (-0.05, eject_y - 0.50, cyl_z), (-0.05, eject_y - 0.44, cyl_z), 0.105, M_BRASS)
-add_cyl_between('eject_cyl_2', (-0.05, eject_y - 0.44, cyl_z), (-0.05, eject_y - 0.22, cyl_z), 0.064, M_CHROME)
-add_cyl_between('eject_cyl_3', (-0.05, eject_y - 0.22, cyl_z), (-0.05, eject_y - 0.04, cyl_z), 0.042, M_CHROME)
+# Cilindro hidraulico telescopico central de 3 etapas (sostiene la placa eyectora)
+cyl_z = in_z_floor + 0.64
+add_cyl_between('eject_cyl_1', (-0.05, in_y0 + 0.04, cyl_z), (-0.05, eject_y - 0.28, cyl_z), 0.092, M_HYD_BARREL)
+add_cyl_between('eject_collar', (-0.05, eject_y - 0.30, cyl_z), (-0.05, eject_y - 0.24, cyl_z), 0.105, M_BRASS)
+add_cyl_between('eject_cyl_2', (-0.05, eject_y - 0.24, cyl_z), (-0.05, eject_y - 0.06, cyl_z), 0.064, M_CHROME)
 
-# Pala compactadora interna articulada (posicionada EN ESPACIO LOCAL de press_pivot -> nunca sale del techo!)
-pivot_y = in_y1 - 0.92
-pivot_z = in_z_floor + 1.18  # ~2.80 m (techo interior ~3.02 m -> 22 cm de margen!)
+# Dos vigas guia SUPERIORES bien visibles donde corre el carro de la prensa (1,5 m de recorrido!)
+rail_top_z = in_z_ceil - 0.16
+add_box('slide_rail_near', -0.68, (in_y0+in_y1)*0.5 + 0.18, rail_top_z,
+        0.09, (in_y1-in_y0-0.55), 0.11, M_DARK_STEEL, bevel=0.01)
+add_box('slide_rail_far', 0.56, (in_y0+in_y1)*0.5 + 0.18, rail_top_z,
+        0.09, (in_y1-in_y0-0.55), 0.11, M_DARK_STEEL, bevel=0.01)
+
+# Carro movil (slide carriage) + pala compactadora articulada (ciclo real 2 tiempos de carga trasera)
+press_carriage = D.objects.new('press_carriage', None)
+press_carriage.location = (-0.05, 2.50, rail_top_z - 0.08)
+col_int.objects.link(press_carriage)
+
+# Bloque del carro con banda naranja visible para leer el recorrido de un vistazo
+add_box('carriage_beam', 0.0, 0.0, 0.0, 1.88, 0.28, 0.14, M_DARK_STEEL, bevel=0.012, parent=press_carriage)
+add_box('carriage_accent', -0.78, 0.0, 0.0, 0.22, 0.30, 0.16, M_CUT_RIM, bevel=0.01, parent=press_carriage)
+
 press_pivot = D.objects.new('press_pivot', None)
-press_pivot.location = (-0.05, pivot_y, pivot_z)
+press_pivot.location = (0.0, 0.0, -0.06)
+press_pivot.parent = press_carriage
 col_int.objects.link(press_pivot)
 
-# Hijos en coordenadas LOCALES respecto a press_pivot
-add_box('press_blade', 0.0, 0.10, -0.46, 1.90, 0.13, 0.88, M_STEEL_PLATE, bevel=0.016,
-        rot=(math.radians(-16), 0, 0), parent=press_pivot)
-add_box('press_lip', 0.0, 0.22, -0.86, 1.92, 0.20, 0.10, M_CUT_RIM, bevel=0.012,
-        rot=(math.radians(-16), 0, 0), parent=press_pivot)
-add_box('press_hinge', 0.0, 0.0, 0.0, 2.02, 0.16, 0.16, M_DARK_STEEL, bevel=0.015, parent=press_pivot)
-add_cyl_between('press_pin', (-1.04, 0, 0), (1.04, 0, 0), 0.042, M_BRASS)
+# Pala pesada de chapa diamantada + labio naranja rascando la tolva (EN ESPACIO LOCAL)
+add_box('press_blade', 0.0, 0.04, -0.50, 1.84, 0.14, 0.96, M_STEEL_PLATE, bevel=0.016, parent=press_pivot)
+add_box('press_lip', 0.0, 0.04, -0.96, 1.88, 0.22, 0.11, M_CUT_RIM, bevel=0.012, parent=press_pivot)
+add_box('press_hinge', 0.0, 0.0, 0.0, 1.98, 0.16, 0.16, M_DARK_STEEL, bevel=0.015, parent=press_pivot)
+add_cyl_between('press_pin', (-1.02, 0, 0), (1.02, 0, 0), 0.044, M_BRASS)
 D.objects['press_pin'].location = (0, 0, 0)
 D.objects['press_pin'].rotation_euler = (0, math.pi * 0.5, 0)
 D.objects['press_pin'].parent = press_pivot
 
-# Cilindro hidraulico superior animado (unida a una viga en el techo y al punto medio de la pala)
-cyl_top_anchor = Vector((-0.45, pivot_y - 0.78, in_z_ceil - 0.16))
-cyl_rod_anchor_local = Vector((-0.40, 0.10, -0.34))
+# Piston hidraulico horizontal largo que empuja TODO el carro (anclado atras y siguiendo al carro)
+cyl_rear_anchor = Vector((-0.68, in_y1 - 0.04, rail_top_z - 0.20))
+cyl_front_offset = Vector((-0.63, -0.10, -0.12))
 bpy.context.view_layer.update()
-hyd_barrel_top = add_cyl_between('press_hyd_barrel', cyl_top_anchor,
-                                 (-0.45, pivot_y - 0.20, pivot_z - 0.02), 0.064, M_HYD_BARREL)
-hyd_rod_top = add_cyl_between('press_hyd_rod', (-0.45, pivot_y - 0.40, pivot_z - 0.05),
-                              press_pivot.matrix_world @ cyl_rod_anchor_local, 0.036, M_CHROME)
-add_cyl_between('hyd_line_1', (-0.45, in_y0 + 0.08, in_z_ceil - 0.09),
-                (-0.45, pivot_y - 0.76, in_z_ceil - 0.09), 0.018, M_BRASS, segs=12)
-add_cyl_between('hyd_line_2', (-0.45, in_y0 + 0.08, in_z_ceil - 0.16),
-                (-0.45, pivot_y - 0.76, in_z_ceil - 0.16), 0.016, M_DARK_STEEL, segs=12)
+hyd_barrel_top = add_cyl_between('press_hyd_barrel', cyl_rear_anchor,
+                                 (-0.68, in_y1 - 1.05, rail_top_z - 0.20), 0.072, M_HYD_BARREL)
+hyd_barrel_top['base_len'] = (Vector((-0.68, in_y1 - 1.05, rail_top_z - 0.20)) - cyl_rear_anchor).length
+hyd_rod_top = add_cyl_between('press_hyd_rod', (-0.68, in_y1 - 0.40, rail_top_z - 0.20),
+                              press_carriage.matrix_world @ cyl_front_offset, 0.042, M_CHROME)
+hyd_rod_top['base_len'] = ((press_carriage.matrix_world @ cyl_front_offset) - Vector((-0.68, in_y1 - 0.40, rail_top_z - 0.20))).length
+add_cyl_between('hyd_line_1', (-0.68, in_y0 + 0.08, in_z_ceil - 0.07),
+                (-0.68, in_y1 - 0.08, in_z_ceil - 0.07), 0.018, M_BRASS, segs=12)
+add_cyl_between('hyd_line_2', (-0.68, in_y0 + 0.08, in_z_ceil - 0.12),
+                (-0.68, in_y1 - 0.08, in_z_ceil - 0.12), 0.016, M_DARK_STEEL, segs=12)
 
-# --- RESIDUOS ESCULPIDOS (bolsas negras/azules/verdes + cajas de carton) ---
+# --- RESIDUOS ESCULPIDOS (grupo que la pala barre y aplasta contra la placa eyectora) ---
 random.seed(42)
+waste_root = D.objects.new('waste_root', None)
+waste_root.location = (0.0, eject_y + 1.05, in_z_floor)
+col_int.objects.link(waste_root)
 waste_objs = []
 def add_trash_bag(name, loc, scale, mat, seed):
     bm = bmesh.new()
@@ -433,31 +449,32 @@ def add_trash_bag(name, loc, scale, mat, seed):
     for poly in me.polygons:
         poly.use_smooth = True
     o = D.objects.new(name, me)
-    o.location = loc
+    o.location = (loc[0], loc[1] - waste_root.location.y, loc[2] - waste_root.location.z)
     o.data.materials.append(mat)
+    o.parent = waste_root
     col_int.objects.link(o)
-    waste_objs.append((o, Vector(loc)))
+    waste_objs.append((o, Vector(o.location)))
     return o
 
 bag_specs = [
-    (-0.55, eject_y + 0.48, in_z_floor + 0.25, (0.28, 0.29, 0.25), M_BAG_BLK, 1),
-    (-0.10, eject_y + 0.55, in_z_floor + 0.27, (0.31, 0.30, 0.26), M_BAG_BLU, 2),
-    ( 0.38, eject_y + 0.52, in_z_floor + 0.26, (0.29, 0.30, 0.26), M_BAG_BLK, 3),
-    (-0.42, eject_y + 0.96, in_z_floor + 0.25, (0.30, 0.27, 0.24), M_BAG_GRN, 4),
-    ( 0.08, eject_y + 1.00, in_z_floor + 0.28, (0.32, 0.30, 0.28), M_BAG_BLK, 5),
-    (-0.48, eject_y + 0.72, in_z_floor + 0.58, (0.26, 0.25, 0.22), M_BAG_BLU, 6),
-    (-0.02, eject_y + 0.78, in_z_floor + 0.62, (0.25, 0.26, 0.22), M_BAG_BLK, 7),
-    (-0.28, eject_y + 1.38, in_z_floor + 0.24, (0.28, 0.28, 0.23), M_BAG_BLK, 8),
-    ( 0.22, eject_y + 1.42, in_z_floor + 0.25, (0.27, 0.26, 0.24), M_BAG_BLU, 9),
-    (-0.32, eject_y + 1.18, in_z_floor + 0.52, (0.24, 0.24, 0.20), M_BAG_GRN, 10),
-    (-0.66, eject_y + 1.25, in_z_floor + 0.24, (0.24, 0.25, 0.22), M_BAG_BLK, 11),
+    (-0.62, eject_y + 0.55, in_z_floor + 0.25, (0.28, 0.30, 0.25), M_BAG_BLK, 1),
+    (-0.14, eject_y + 0.62, in_z_floor + 0.27, (0.31, 0.32, 0.26), M_BAG_BLU, 2),
+    ( 0.36, eject_y + 0.58, in_z_floor + 0.26, (0.29, 0.30, 0.26), M_BAG_BLK, 3),
+    (-0.48, eject_y + 1.18, in_z_floor + 0.25, (0.32, 0.29, 0.24), M_BAG_GRN, 4),
+    ( 0.06, eject_y + 1.24, in_z_floor + 0.28, (0.33, 0.31, 0.28), M_BAG_BLK, 5),
+    (-0.52, eject_y + 0.88, in_z_floor + 0.58, (0.27, 0.26, 0.22), M_BAG_BLU, 6),
+    (-0.02, eject_y + 0.94, in_z_floor + 0.62, (0.26, 0.27, 0.22), M_BAG_BLK, 7),
+    (-0.34, eject_y + 1.72, in_z_floor + 0.24, (0.30, 0.30, 0.24), M_BAG_BLK, 8),
+    ( 0.20, eject_y + 1.78, in_z_floor + 0.25, (0.28, 0.28, 0.24), M_BAG_BLU, 9),
+    (-0.36, eject_y + 1.48, in_z_floor + 0.52, (0.25, 0.25, 0.20), M_BAG_GRN, 10),
+    (-0.72, eject_y + 1.56, in_z_floor + 0.24, (0.25, 0.26, 0.22), M_BAG_BLK, 11),
 ]
 for i, (bx, by, bz, bs, bm_mat, sd) in enumerate(bag_specs):
     add_trash_bag(f'bag_{i}', (bx, by, bz), bs, bm_mat, sd)
 
-add_box('card_1', -0.25, eject_y + 0.36, in_z_floor + 0.52, 0.38, 0.26, 0.22, M_CARD, bevel=0.01, rot=(0.12, -0.08, 0.35))
-add_box('card_2', -0.58, eject_y + 1.05, in_z_floor + 0.48, 0.32, 0.28, 0.18, M_CARD, bevel=0.01, rot=(-0.15, 0.16, -0.22))
-add_box('paper_1', -0.18, eject_y + 0.85, in_z_floor + 0.78, 0.24, 0.18, 0.05, M_PAPER, bevel=0.005, rot=(0.20, 0.1, 0.45))
+c1 = add_box('card_1', -0.28, 0.42 - 1.05, 0.52, 0.40, 0.28, 0.22, M_CARD, bevel=0.01, rot=(0.12, -0.08, 0.35), parent=waste_root)
+c2 = add_box('card_2', -0.62, 1.38 - 1.05, 0.48, 0.34, 0.30, 0.18, M_CARD, bevel=0.01, rot=(-0.15, 0.16, -0.22), parent=waste_root)
+p1 = add_box('paper_1', -0.20, 0.96 - 1.05, 0.78, 0.26, 0.18, 0.05, M_PAPER, bevel=0.005, rot=(0.20, 0.1, 0.45), parent=waste_root)
 
 # --- SUELO DE ASFALTO 2K PBR ---
 bm_g = bmesh.new()
@@ -517,7 +534,7 @@ so.rotation_euler = (math.radians(44), 0, math.radians(-42))
 S.collection.objects.link(so)
 
 add_area('int_warm_1', (-2.4, eject_y + 0.55, 2.55), (0.2, eject_y + 0.70, 2.05), 320, 1.8, (1.0, 0.78, 0.48))
-add_area('int_warm_2', (-2.4, pivot_y - 0.15, 2.50), (0.2, pivot_y + 0.05, 2.05), 290, 1.5, (1.0, 0.74, 0.42))
+add_area('int_warm_2', (-2.4, 2.15, 2.50), (0.2, 1.95, 2.05), 290, 1.5, (1.0, 0.74, 0.42))
 add_area('rim_cool', (4.2, 3.6, 5.4), (0.0, 0.2, 1.9), 480, 2.4, (0.50, 0.76, 1.0))
 add_area('cab_fill', (-5.0, -6.2, 2.5), (-0.2, -2.5, 1.6), 190, 2.8, (0.78, 0.88, 1.0))
 add_area('undercarriage', (-3.2, 0.5, 0.58), (0.0, 0.5, 0.72), 55, 2.2, (0.76, 0.86, 1.0))
@@ -556,25 +573,62 @@ def update_cyl(obj, p0, p1):
         return
     p0 = Vector(p0); p1 = Vector(p1)
     vec = p1 - p0
+    ln = max(1e-3, vec.length)
     obj.location = (p0 + p1) * 0.5
     obj.rotation_euler = vec.to_track_quat('Z', 'Y').to_euler()
+    base_len = obj.get('base_len', ln)
+    obj.scale = (1.0, 1.0, ln / base_len)
+
+def smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
 
 def set_frame_state(f):
     p = f / max(1, TOTAL - 1)
-    ep = p * p * (3 - 2 * p)
 
-    # Balanceo de la pala compactadora (empuja suavemente hacia -Y sin salir de la caja)
-    swing = math.radians(-12.0 + 46.0 * (p ** 1.05))
-    press_pivot.rotation_euler = (swing, 0.0, 0.0)
+    # Ciclo REAL en 2 tiempos de camion de carga trasera (1,5 m de recorrido visible!):
+    # 0.00-0.18: pala abierta arriba/atras (deja ver la carga)
+    # 0.18-0.42: pala baja y se clava detras de la basura
+    # 0.42-0.78: el carro empuja 1,47 m hacia delante y APLASTA la basura contra la placa fija
+    # 0.78-0.84: pausa breve a maxima presion
+    # 0.84-1.00: pala se abre y retrocede lista para la siguiente carga
+    if p < 0.18:
+        t = smoothstep(p / 0.18)
+        car_y = 2.55
+        blade_deg = -42.0 + 6.0 * t
+        crush = 0.0
+    elif p < 0.42:
+        t = smoothstep((p - 0.18) / 0.24)
+        car_y = 2.55 - 0.12 * t
+        blade_deg = -36.0 + 52.0 * t  # baja de -36 a +16 deg mordiendo la carga
+        crush = 0.05 * t
+    elif p < 0.78:
+        t = smoothstep((p - 0.42) / 0.36)
+        car_y = 2.43 - 1.35 * t       # BARRE 1,35 m hacia delante!
+        blade_deg = 16.0 - 6.0 * t
+        crush = 0.05 + 0.95 * t       # APLASTA la basura!
+    elif p < 0.84:
+        car_y = 1.08
+        blade_deg = 10.0
+        crush = 1.0
+    else:
+        t = smoothstep((p - 0.84) / 0.16)
+        car_y = 1.08 + 1.12 * t
+        blade_deg = 10.0 - 44.0 * t
+        crush = 1.0                   # la basura se queda compactada contra la placa!
+
+    press_carriage.location.y = car_y
+    press_pivot.rotation_euler = (math.radians(blade_deg), 0.0, 0.0)
     bpy.context.view_layer.update()
 
-    tip = press_pivot.matrix_world @ cyl_rod_anchor_local
-    update_cyl(hyd_barrel_top, cyl_top_anchor, cyl_top_anchor.lerp(tip, 0.58))
-    update_cyl(hyd_rod_top, cyl_top_anchor.lerp(tip, 0.30), tip)
+    # Piston hidraulico cromado sigue al carro a lo largo de los 1,47 m
+    tip = press_carriage.matrix_world @ cyl_front_offset
+    update_cyl(hyd_barrel_top, cyl_rear_anchor, cyl_rear_anchor.lerp(tip, 0.52))
+    update_cyl(hyd_rod_top, cyl_rear_anchor.lerp(tip, 0.15), tip)
 
-    comp = max(0.0, (p - 0.32) / 0.68)
-    for o, base_loc in waste_objs:
-        o.location.y = base_loc.y - 0.16 * comp * (1.0 if base_loc.y > eject_y + 0.9 else 0.35)
+    # La carga se desplaza hacia la placa eyectora y se aplasta claramente (Y: 100%->48%, Z: 100%->124%)
+    waste_root.location.y = (eject_y + 1.05) - 0.56 * crush
+    waste_root.scale = (1.0, 1.0 - 0.52 * crush, 1.0 + 0.24 * crush)
 
     beacon_mat = D.materials.get('Beacon')
     if beacon_mat and beacon_mat.use_nodes:
@@ -582,12 +636,13 @@ def set_frame_state(f):
         if bsdf:
             bsdf.inputs['Emission Strength'].default_value = 5.0 + 8.0 * (0.5 + 0.5 * math.sin(f * 0.45))
 
-    # Encuadre 3/4 amplio con aire por los 4 lados (cabina + corte + ruedas + trasera)
-    loc = Vector((-9.35, -6.25, 2.86)).lerp(Vector((-7.85, -3.75, 2.52)), ep)
-    tgt = Vector((-0.05, 0.12, 1.76)).lerp(Vector((0.05, 0.48, 1.84)), ep)
+    # Camara CASI FIJA sobre el camion entero (solo respiracion sutil de 0,3 m -> nunca corta la cabina!)
+    ep = smoothstep(p)
+    loc = Vector((-9.45, -5.85, 2.75)).lerp(Vector((-9.15, -5.50, 2.68)), ep)
+    tgt = Vector((0.05, 0.12, 1.76)).lerp(Vector((0.05, 0.20, 1.78)), ep)
     cam.location = loc
     cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.lens = 34.0 + 3.0 * ep
+    cam.data.lens = 34.5
     cam.data.dof.focus_distance = (tgt - loc).length
 
 rx, ry = map(int, os.environ.get('RES', '1280x720').split('x'))

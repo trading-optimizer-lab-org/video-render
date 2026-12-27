@@ -20,6 +20,9 @@ on:
       out_prefix:
         description: 'Output filename prefix'
         default: 'scene3d'
+      stitch_run_id:
+        description: 'Optional existing run ID to stitch only (skip render16)'
+        default: ''
 permissions:
   contents: write
 env:
@@ -52,7 +55,7 @@ jobs:
           gh release upload "${{ inputs.release_tag }}" "${{ inputs.out_prefix }}_previews7.tar" --repo "${{ github.repository }}" --clobber
 
   render16:
-    if: ${{ inputs.mode != 'previews7' }}
+    if: ${{ inputs.mode != 'previews7' && inputs.stitch_run_id == '' }}
     runs-on: macos-latest
     timeout-minutes: 45
     strategy:
@@ -93,7 +96,7 @@ jobs:
 
   stitch:
     needs: render16
-    if: ${{ always() && inputs.mode != 'previews7' && needs.render16.result == 'success' }}
+    if: ${{ always() && inputs.mode != 'previews7' && (needs.render16.result == 'success' || inputs.stitch_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -103,10 +106,29 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
           mkdir -p all_frames
-          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -D dl_chunks
-          find dl_chunks -name 'f_*.png' -exec mv {} all_frames/ \;
-          ls all_frames/f_*.png | wc -l
-          ffmpeg -y -v error -framerate 24 -i all_frames/f_%04d.png \
+          RID="${{ inputs.stitch_run_id }}"
+          if [ -z "$RID" ]; then RID="${{ github.run_id }}"; fi
+          gh run download "$RID" --repo "${{ github.repository }}" -D dl_chunks
+          find dl_chunks -type f -name '*.png' | python3 -c "
+import pathlib, re, shutil, sys
+files = [pathlib.Path(l.strip()) for l in sys.stdin if l.strip()]
+def key(p):
+    nums = re.findall(r'\d+', p.name)
+    return (int(nums[-1]) if nums else 0, p.name)
+files.sort(key=key)
+seen = set()
+uniq = []
+for f in files:
+    k = key(f)[0]
+    if k in seen: continue
+    seen.add(k)
+    uniq.append(f)
+for i, f in enumerate(uniq):
+    shutil.copy2(f, f'all_frames/seq_{i:04d}.png')
+print('Stitched unique frames:', len(uniq))
+"
+          ls all_frames/seq_*.png | wc -l
+          ffmpeg -y -v error -framerate 24 -i all_frames/seq_%04d.png \
             -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart \
             "${{ inputs.out_prefix }}_${{ inputs.mode }}.mp4"
           ffmpeg -y -v error -i "${{ inputs.out_prefix }}_${{ inputs.mode }}.mp4" \

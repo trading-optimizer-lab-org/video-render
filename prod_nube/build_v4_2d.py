@@ -103,7 +103,12 @@ def wrap_html(eyebrow: str, title: str, badge: str, accent: str, body_html: str,
         hdr.style.transform = 'translateY(' + ((1-hi)*12).toFixed(1) + 'px)';
       }}
       const bg = document.querySelector('.bg-grid');
-      if (bg) bg.style.backgroundPosition = '0px 0px, ' + (t*14).toFixed(1) + 'px ' + (t*8).toFixed(1) + 'px, ' + (t*14).toFixed(1) + 'px ' + (t*8).toFixed(1) + 'px';
+      if (bg) {{
+        const bx = (50 + Math.sin(t * 0.45) * 22).toFixed(1);
+        const by = (42 + Math.cos(t * 0.35) * 16).toFixed(1);
+        bg.style.backgroundImage = 'radial-gradient(circle at ' + bx + '% ' + by + '%, rgba(56,189,248,0.11) 0%, rgba(13,17,23,0) 64%), linear-gradient(rgba(148,163,184,0.065) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.065) 1px, transparent 1px)';
+        bg.style.backgroundPosition = '0px 0px, ' + (t*16).toFixed(1) + 'px ' + (t*10).toFixed(1) + 'px, ' + (t*16).toFixed(1) + 'px ' + (t*10).toFixed(1) + 'px';
+      }}
       const stg = document.querySelector('.stage');
       if (stg) {{
         const sc = 1.0 + clamp(p, 0, 1) * 0.072;
@@ -172,7 +177,7 @@ def build_shots() -> dict[str, str]:
 
     # SHOT 06: Pattern interrupt — Air vs Concrete
     shots["06"] = wrap_html(
-        "PHYSICS INTERRUPT · 00:25",
+        "KEY PHYSICS INTERRUPT",
         "Wet Concrete vs Trapped Air",
         "KEY DIFFERENCE",
         "#F59E0B",
@@ -321,7 +326,7 @@ def build_shots() -> dict[str, str]:
               <rect id="spist" x="620" y="272" width="140" height="126" rx="10" fill="#F59E0B"/>
               <rect x="1190" y="275" width="360" height="120" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-width="5"/>
               <text x="1370" y="346" text-anchor="middle" fill="#FDE68A" font-size="26" font-weight="800">TO BOOM PIPE →</text>
-              <path id="sflow" d="M770 335 L1500 335" stroke="#F59E0B" stroke-width="10" stroke-dasharray="22,16"/>
+              <path id="sflow" d="M770 335 L1182 335" stroke="#F59E0B" stroke-width="10" stroke-dasharray="22,16"/>
               <text x="840" y="590" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">ONE CYLINDER PULLS CONCRETE IN · THE OTHER DRIVES IT UP</text>
             </svg>""",
             """
@@ -531,7 +536,7 @@ def build_shots() -> dict[str, str]:
                 <rect x="0" y="-26" width="320" height="44" rx="8" fill="#475569" stroke="#F59E0B" stroke-width="5"/>
               </g>
               <path id="weld" d="M185 215 L315 215" stroke="#EF4444" stroke-width="10" stroke-dasharray="16,8"/>
-              <text x="310" y="140" text-anchor="middle" fill="#FCA5A5" font-size="24" font-weight="800">BRITTLE WELD FRACTURE</text>
+              <text x="310" y="140" text-anchor="middle" fill="#FEE2E2" font-size="26" font-weight="800">BRITTLE WELD FRACTURE</text>
             </svg>
           </div>
           <div class="panel" style="flex:1;">
@@ -596,7 +601,7 @@ def build_shots() -> dict[str, str]:
         """<svg viewBox="0 0 1680 720" width="1680" height="720">
           <rect x="80" y="320" width="1520" height="330" fill="#1E293B" stroke="#334155" stroke-width="3"/>
           <rect x="80" y="320" width="1520" height="28" fill="#38BDF8" fill-opacity="0.3"/>
-          <text x="140" y="380" fill="#7DD3FC" font-size="22" font-family="JetBrains Mono, monospace">RAIN-SOAKED GROUND</text>
+          <text x="140" y="380" fill="#BAE6FD" font-size="26" font-weight="800" font-family="JetBrains Mono, monospace">RAIN-SOAKED GROUND</text>
           <!-- Buried concrete pipe -->
           <circle id="pipe" cx="840" cy="510" r="78" fill="#0F172A" stroke="#94A3B8" stroke-width="14"/>
           <text x="840" y="518" text-anchor="middle" fill="#CBD5E1" font-size="22" font-weight="700">3 FT DEEP</text>

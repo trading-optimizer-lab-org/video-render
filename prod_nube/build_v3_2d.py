@@ -37,8 +37,10 @@ window.setFrame=function(t,dur,p){{
   document.getElementById('pb').style.width=(clamp(p,0,1)*100).toFixed(2)+'%';
   const h=easeOut(t/0.35); const hdr=document.getElementById('hdr');
   hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*10).toFixed(1)+'px)';
+  const bg=document.querySelector('.bg');
+  if(bg){{const bx=(50+Math.sin(t*0.45)*22).toFixed(1),by=(42+Math.cos(t*0.35)*16).toFixed(1);bg.style.backgroundImage='radial-gradient(circle at '+bx+'% '+by+'%, rgba(56,189,248,0.11) 0%, rgba(13,17,23,0) 64%), linear-gradient(rgba(148,163,184,0.065) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.065) 1px, transparent 1px)';bg.style.backgroundPosition='0px 0px, '+(t*16).toFixed(1)+'px '+(t*10).toFixed(1)+'px, '+(t*16).toFixed(1)+'px '+(t*10).toFixed(1)+'px';}}
   const stg=document.querySelector('.stage');
-  if(stg){{const sc=1.0+clamp(p,0,1)*0.032;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
+  if(stg){{const sc=1.0+clamp(p,0,1)*0.068;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
   {js}
 }};
 window.setFrame(0,10,0);
@@ -211,15 +213,21 @@ def build_cards() -> dict[str, str]:
         </div>""",
         "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.3)/0.45).toFixed(2));",
         "EXTRA TURNS ADD FRICTION HEAT &amp; ACCELERATE SETTING")
+    # S54 Set retarder curve (clear label offset + X/Y axis units!)
     C["54"] = page("ADMIXTURE CHEMISTRY", "Set Retarders Buy Time Without Weakening", "SLOW HYDRATION", "#38BDF8",
-        """<svg viewBox="0 0 1600 600" width="1600" height="600">
-          <line x1="160" y1="480" x2="1460" y2="480" stroke="#64748B" stroke-width="4"/>
-          <path id="c_hot" d="M160 470 Q560 450 860 150 T1460 130" fill="none" stroke="#EF4444" stroke-width="10"/>
-          <path id="c_ret" d="M160 470 Q760 465 1120 260 T1460 160" fill="none" stroke="#38BDF8" stroke-width="10"/>
-          <text x="820" y="120" fill="#FCA5A5" font-size="28" font-weight="800">HOT / UNTREATED SET</text>
-          <text x="1160" y="325" fill="#7DD3FC" font-size="28" font-weight="800">WITH SET RETARDER</text>
+        """<svg viewBox="0 0 1600 620" width="1600" height="620">
+          <line x1="160" y1="490" x2="1480" y2="490" stroke="#94A3B8" stroke-width="5"/>
+          <line x1="160" y1="90" x2="160" y2="490" stroke="#94A3B8" stroke-width="5"/>
+          <text x="1480" y="542" text-anchor="end" fill="#CBD5E1" font-size="24" font-family="JetBrains Mono,monospace" font-weight="700">ELAPSED TIME (MINUTES) →</text>
+          <text x="135" y="108" text-anchor="end" fill="#CBD5E1" font-size="22" font-family="JetBrains Mono,monospace" font-weight="700" transform="rotate(-90 135 108)">STRENGTH ↑</text>
+          <path id="c_hot" d="M160 480 Q560 455 860 190 T1460 160" fill="none" stroke="#EF4444" stroke-width="11"/>
+          <path id="c_ret" d="M160 480 Q780 475 1130 290 T1460 205" fill="none" stroke="#38BDF8" stroke-width="11"/>
+          <rect x="645" y="88" width="380" height="46" rx="8" fill="#0D1117" fill-opacity="0.92" stroke="#EF4444" stroke-width="2.5"/>
+          <text x="835" y="120" text-anchor="middle" fill="#FCA5A5" font-size="24" font-weight="800">HOT / UNTREATED SET</text>
+          <rect x="1085" y="346" width="350" height="46" rx="8" fill="#0D1117" fill-opacity="0.92" stroke="#38BDF8" stroke-width="2.5"/>
+          <text x="1260" y="378" text-anchor="middle" fill="#7DD3FC" font-size="24" font-weight="800">WITH SET RETARDER</text>
         </svg>""",
-        "document.querySelector('svg').style.opacity=easeOut(t/0.5).toFixed(2);",
+        "document.querySelector('svg').style.opacity=easeOut(t/0.4).toFixed(2);",
         "CHEMICAL ADMIXTURES DELAY CRYSTAL GROWTH")
     # S58 Slosh physics + S60 CG shift
     C["58"] = page("ROLLOVER PHYSICS · CROSS-SECTION", "Live Liquid Slosh Climbs the Rotating Wall", "OFF-CENTER CG", "#EF4444",
@@ -287,11 +295,22 @@ def build_cards() -> dict[str, str]:
         "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.3)/0.45).toFixed(2));",
         "OPEN MACHINERY · TECHNICAL ACCURACY CLARIFICATION")
     C["81"] = page("CONFINED ENTRY · HARDENED CONCRETE", "Chipping Cured Rock Inside Steel Walls", "HIGH HAZARD", "#EF4444",
-        """<div class="panel" style="width:1440px;text-align:center;border-top:8px solid #EF4444;">
-          <div style="font-size:52px;font-weight:800;margin-bottom:20px;">Hammer &amp; Chisel Inside a Live Machine</div>
-          <div style="font-size:30px;color:#CBD5E1;">Two workers stood inside the mixer tub removing hardened concrete crust.</div>
+        """<div style="display:flex;gap:46px;width:100%;max-width:1580px;align-items:center;">
+          <div class="panel" style="width:520px;border-color:#EF4444;text-align:center;">
+            <svg viewBox="0 0 420 340" width="100%">
+              <circle cx="210" cy="170" r="130" fill="#0F172A" stroke="#EF4444" stroke-width="12"/>
+              <path d="M115 225 Q210 275 305 225 L295 275 L125 275 Z" fill="#64748B"/>
+              <rect x="195" y="110" width="30" height="105" rx="6" fill="#F59E0B"/>
+              <rect x="165" y="90" width="90" height="32" rx="6" fill="#EF4444"/>
+              <text x="210" y="320" text-anchor="middle" fill="#FCA5A5" font-size="22" font-family="JetBrains Mono,monospace" font-weight="800">LIVE ROTATION RISK</text>
+            </svg>
+          </div>
+          <div class="panel" style="flex:1;border-left:10px solid #EF4444;">
+            <div style="font-size:46px;font-weight:800;margin-bottom:20px;">Hammer &amp; Chisel Inside a Live Machine</div>
+            <div style="font-size:30px;color:#E2E8F0;line-height:1.45;">Two workers stood inside the mixer tub removing hardened concrete crust before the unexpected restart.</div>
+          </div>
         </div>""",
-        "document.querySelector('.panel').style.opacity=easeOut(t/0.45).toFixed(3);",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.18)/0.35).toFixed(2));",
         "SOURCE: OSHA NEWS RELEASE 2023-09-20")
     C["82"] = page("SEQUENCE · MARCH 15, 2023", "Unexpected Startup With Worker Still Inside", "AGE 19", "#EF4444",
         """<div style="display:flex;gap:34px;width:100%;max-width:1620px;">
@@ -310,12 +329,33 @@ def build_cards() -> dict[str, str]:
         "document.querySelector('.panel').style.opacity=easeOut(t/0.45).toFixed(3);",
         "SOURCE: U.S. DOL / OSHA PRESS RELEASE 2023-09-20")
     C["85"] = page("MANDATORY SAFEGUARD · 29 CFR 1910.147", "Lockout / Tagout — Zero Energy State", "LOTO RULE", "#38BDF8",
-        """<div class="panel" style="width:1460px;border-left:10px solid #38BDF8;"><div style="font-size:48px;font-weight:800;margin-bottom:20px;">Before Anyone Steps Inside</div><div style="font-size:30px;color:#CBD5E1;line-height:1.6;">1. Isolate ALL electrical &amp; hydraulic energy<br/>2. Apply personal physical lock on disconnect switch<br/>3. Test controls to verify ZERO energy state</div></div>""",
-        "document.querySelector('.panel').style.opacity=easeOut(t/0.45).toFixed(3);",
+        """<div style="display:flex;gap:44px;width:100%;max-width:1620px;align-items:center;">
+          <div class="panel" style="width:520px;border-color:#38BDF8;text-align:center;">
+            <svg viewBox="0 0 420 340" width="100%">
+              <rect x="115" y="145" width="190" height="145" rx="18" fill="#1E293B" stroke="#38BDF8" stroke-width="8"/>
+              <path d="M150 145 L150 100 A60 60 0 0 1 270 100 L270 145" fill="none" stroke="#F59E0B" stroke-width="18" stroke-linecap="round"/>
+              <circle cx="210" cy="212" r="22" fill="#EF4444"/>
+              <rect x="200" y="218" width="20" height="38" rx="4" fill="#EF4444"/>
+              <text x="210" y="325" text-anchor="middle" fill="#7DD3FC" font-size="22" font-family="JetBrains Mono,monospace" font-weight="800">PERSONAL LOCK APPLIED</text>
+            </svg>
+          </div>
+          <div class="panel" style="flex:1;border-left:10px solid #38BDF8;"><div style="font-size:46px;font-weight:800;margin-bottom:20px;">Before Anyone Steps Inside</div><div style="font-size:30px;color:#E2E8F0;line-height:1.6;">1. Isolate ALL electrical &amp; hydraulic energy<br/>2. Apply personal physical lock on disconnect switch<br/>3. Test controls to verify ZERO energy state</div></div>
+        </div>""",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.18)/0.35).toFixed(2));",
         "STANDARD: 29 CFR 1910.147 (CONTROL OF HAZARDOUS ENERGY)")
     C["86"] = page("MANDATORY SAFEGUARD · 29 CFR 1910.146", "Permit-Required Confined Spaces", "AIR + RESCUE", "#38BDF8",
-        """<div class="panel" style="width:1460px;border-left:10px solid #38BDF8;"><div style="font-size:48px;font-weight:800;margin-bottom:20px;">Atmosphere &amp; Standby Protection</div><div style="font-size:30px;color:#CBD5E1;line-height:1.6;">• Test oxygen, toxic gases, and flammables<br/>• Maintain trained standby attendant outside<br/>• Stage retrieval gear ready for immediate rescue</div></div>""",
-        "document.querySelector('.panel').style.opacity=easeOut(t/0.45).toFixed(3);",
+        """<div style="display:flex;gap:44px;width:100%;max-width:1620px;align-items:center;">
+          <div class="panel" style="width:520px;border-color:#38BDF8;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:center;">
+              <div style="padding:22px;border-radius:12px;background:#0F172A;border:3px solid #38BDF8;"><div style="font-family:JetBrains Mono,monospace;font-size:34px;font-weight:800;color:#38BDF8;">O₂</div><div style="font-size:18px;color:#CBD5E1;margin-top:6px;">19.5–23.5%</div></div>
+              <div style="padding:22px;border-radius:12px;background:#0F172A;border:3px solid #F59E0B;"><div style="font-family:JetBrains Mono,monospace;font-size:34px;font-weight:800;color:#F59E0B;">LEL</div><div style="font-size:18px;color:#CBD5E1;margin-top:6px;">&lt; 10%</div></div>
+              <div style="padding:22px;border-radius:12px;background:#0F172A;border:3px solid #EF4444;"><div style="font-family:JetBrains Mono,monospace;font-size:34px;font-weight:800;color:#EF4444;">CO</div><div style="font-size:18px;color:#CBD5E1;margin-top:6px;">MONITOR</div></div>
+              <div style="padding:22px;border-radius:12px;background:#0F172A;border:3px solid #EF4444;"><div style="font-family:JetBrains Mono,monospace;font-size:34px;font-weight:800;color:#EF4444;">H₂S</div><div style="font-size:18px;color:#CBD5E1;margin-top:6px;">MONITOR</div></div>
+            </div>
+          </div>
+          <div class="panel" style="flex:1;border-left:10px solid #38BDF8;"><div style="font-size:46px;font-weight:800;margin-bottom:20px;">Atmosphere &amp; Standby Protection</div><div style="font-size:30px;color:#E2E8F0;line-height:1.6;">• Test oxygen, toxic gases, and flammables<br/>• Maintain trained standby attendant outside<br/>• Stage retrieval gear ready for immediate rescue</div></div>
+        </div>""",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.18)/0.35).toFixed(2));",
         "STANDARD: 29 CFR 1910.146 (CONFINED SPACES)")
     # S89 Three forces summary
     C["89"] = page("THE COMPLETE MACHINE", "Three Forces Rule Every Mixer Truck", "RECAP", "#F59E0B",

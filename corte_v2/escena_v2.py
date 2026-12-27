@@ -105,6 +105,7 @@ material('cut', (0.68, 0.065, 0.002), rugoso=0.36, metal=0.0, sucio=0.22, grano=
 material('rust', (0.10, 0.088, 0.075), rugoso=0.58, metal=0.0, rayas=0.25, grano=0.09, sucio=0.88)
 material('bagk', (0.013, 0.015, 0.018), rugoso=0.22, metal=0.0, grano=0.055, escala=16, sucio=0.35)
 material('blk', (0.028, 0.028, 0.032), rugoso=0.46, metal=0.0, sucio=0.3)
+material('wht', (0.48, 0.50, 0.53), rugoso=0.44, metal=0.0, barro=0.35, rayas=0.18, sucio=0.55)
 
 for n, met in (
     ('paint', 0), ('paint2', 0), ('yel', 0), ('cut', 0),
@@ -223,8 +224,8 @@ def set_frame_state(f):
         T.fill.hide_render = True
     # Camara con mas aire vertical y arco 3/4 suave (nunca corta el borde superior)
     ep = p * p * (3 - 2 * p)
-    loc = Vector((-4.15, -6.55, 2.55)).lerp(Vector((-3.25, -5.65, 2.28)), ep)
-    tgt = Vector((0.35, 0.05, 1.88)).lerp(Vector((-0.25, 0.08, 1.72)), ep)
+    loc = Vector((-4.15, -6.55, 2.55)).lerp(Vector((-3.10, -5.45, 2.26)), ep)
+    tgt = Vector((0.35, 0.05, 1.96)).lerp(Vector((-0.25, 0.08, 1.78)), ep)
     cam.location = loc
     cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = 32.0 + 3.5 * ep

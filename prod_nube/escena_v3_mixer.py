@@ -531,14 +531,6 @@ spin_pivot.keyframe_insert("rotation_euler", frame=120)
 spin_pivot.rotation_euler = (0.0, math.radians(360.0 * 0.15), 0.0)
 spin_pivot.keyframe_insert("rotation_euler", frame=TOTAL_FRAMES)
 
-# Dark reflective side window glass inset cleanly onto camera-facing cab face (+X)
-mt_min, mt_max = world_bbox(D.objects["Mixer_Truck"])
-bpy.ops.mesh.primitive_cube_add(size=1.0, location=(mt_max.x - 0.16, mt_min.y + 0.92, mt_max.z - 0.92))
-win_s = bpy.context.active_object
-win_s.name = "Cab_Side_Window"
-win_s.scale = (0.05, 0.72, 0.62)
-win_s.data.materials.append(mat_cab_glass)
-
 # Wide seamless curved dark-slate studio cyclorama sweep (zero panel seams or top-right cutoff!)
 bm_cyc = bmesh.new()
 cyc_pts = []

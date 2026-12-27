@@ -547,7 +547,7 @@ c.transmission_bounces = 3
 c.sample_clamp_indirect = 8
 S.view_settings.view_transform = 'AgX'
 S.view_settings.look = 'AgX - Punchy'
-S.view_settings.exposure = 0.22
+S.view_settings.exposure = 0.06
 S.render.use_motion_blur = os.environ.get('MB', '1') == '1'
 S.render.motion_blur_shutter = 0.40
 

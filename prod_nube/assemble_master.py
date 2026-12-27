@@ -363,24 +363,34 @@ def main() -> int:
         "-frames:v", "1", "-q:v", "3", str(hook_sheet),
     ])
 
-    # 5. Optional faster-whisper SRT + transcript match check
+    # 5. Always emit exact locked-timeline SRT + optional faster-whisper SRT/verification (via 16kHz numpy, immune to PyAV mismatch!)
+    srt_exact = out_dir / "subtitulos_en_exact.srt"
+    def fmt_ts(sec):
+        h = int(sec // 3600); m = int((sec % 3600) // 60); s = int(sec % 60); ms = int((sec - int(sec)) * 1000)
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+    ex_lines = []
+    for k, item in enumerate(timeline, 1):
+        ex_lines.append(f"{k}\n{fmt_ts(item['start'])} --> {fmt_ts(item['start'] + item['voice_dur'])}\n{item['text'].strip()}\n")
+    srt_exact.write_text("\n".join(ex_lines), encoding="utf-8")
+
     srt_path = out_dir / "subtitulos_en.srt"
     whisper_match = None
     if args.whisper:
         try:
             from faster_whisper import WhisperModel
+            w16 = out_dir / "_tmp16k.wav"
+            run(["ffmpeg", "-y", "-v", "error", "-i", str(mix_14), "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(w16)])
+            with wave.open(str(w16), "rb") as wf:
+                audio16 = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
+            w16.unlink(missing_ok=True)
             wm = WhisperModel("small", device="cpu", compute_type="int8")
-            segs, _ = wm.transcribe(str(mix_14), language="en", vad_filter=True)
+            segs, _ = wm.transcribe(audio16, language="en", vad_filter=True)
             lines = []
             w_text = []
-            def fmt_ts(sec):
-                h = int(sec // 3600); m = int((sec % 3600) // 60); s = int(sec % 60); ms = int((sec - int(sec)) * 1000)
-                return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
             for k, seg in enumerate(segs, 1):
                 lines.append(f"{k}\n{fmt_ts(seg.start)} --> {fmt_ts(seg.end)}\n{seg.text.strip()}\n")
                 w_text.append(seg.text.strip())
             srt_path.write_text("\n".join(lines), encoding="utf-8")
-            # Token overlap score
             ref_toks = re.findall(r"[a-z0-9]+", " ".join(x["text"].lower() for x in timeline))
             hyp_toks = re.findall(r"[a-z0-9]+", " ".join(w_text).lower())
             import difflib

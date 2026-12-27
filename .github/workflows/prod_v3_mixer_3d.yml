@@ -11,6 +11,9 @@ on:
       spp:
         description: 'Cycles samples'
         default: '28'
+      stitch_run_id:
+        description: 'Optional existing run ID to stitch only (skip render16)'
+        default: ''
 permissions:
   contents: write
 env:
@@ -39,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   render16:
-    if: ${{ inputs.mode != 'previews7' }}
+    if: ${{ inputs.mode != 'previews7' && inputs.stitch_run_id == '' }}
     runs-on: macos-latest
     timeout-minutes: 40
     strategy:
@@ -71,7 +74,7 @@ jobs:
 
   stitch:
     needs: render16
-    if: ${{ inputs.mode != 'previews7' }}
+    if: ${{ always() && inputs.mode != 'previews7' && (needs.render16.result == 'success' || inputs.stitch_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,10 +83,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p all_frames
-          gh run download "${{ github.run_id }}" -D dl_chunks
+          RID="${{ inputs.stitch_run_id }}"
+          if [ -z "$RID" ]; then RID="${{ github.run_id }}"; fi
+          gh run download "$RID" --repo "${{ github.repository }}" -D dl_chunks
           find dl_chunks -name 'f_*.png' -exec mv {} all_frames/ \;
           ls all_frames/f_*.png | wc -l
           ffmpeg -y -v error -framerate 24 -i all_frames/f_%04d.png \
             -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart \
             "v3_mixer_3d_${{ inputs.mode }}.mp4"
-          gh release upload prod-v3-v4-mrf "v3_mixer_3d_${{ inputs.mode }}.mp4" --clobber
+          gh release upload prod-v3-v4-mrf "v3_mixer_3d_${{ inputs.mode }}.mp4" --repo "${{ github.repository }}" --clobber

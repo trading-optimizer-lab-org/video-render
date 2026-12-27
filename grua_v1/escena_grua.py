@@ -192,6 +192,8 @@ def add_perforated_plate(name, w, h, thick, hole_r, loc, col, mat, hole_z=0.0):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     eval_obj = plate.evaluated_get(depsgraph)
     new_mesh = D.meshes.new_from_object(eval_obj)
+    for p in new_mesh.polygons:
+        p.use_smooth = False
     plate.modifiers.clear()
     plate.data = new_mesh
     D.objects.remove(cutter, do_unlink=True)
@@ -402,6 +404,9 @@ def smooth(t):
     return t * t * (3.0 - 2.0 * t)
 
 def set_frame(f):
+    COL_B1.hide_render = (f >= 96)
+    COL_B2.hide_render = (f < 96 or f >= 192)
+    COL_B3.hide_render = (f < 192)
     if f < 96:
         u = f / 95.0
         w_bg_env.inputs['Strength'].default_value = 1.0

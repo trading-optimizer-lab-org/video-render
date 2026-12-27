@@ -82,6 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
           mkdir -p all_frames
           RID="${{ inputs.stitch_run_id }}"
           if [ -z "$RID" ]; then RID="${{ github.run_id }}"; fi
@@ -91,4 +92,7 @@ jobs:
           ffmpeg -y -v error -framerate 24 -i all_frames/f_%04d.png \
             -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart \
             "v3_mixer_3d_${{ inputs.mode }}.mp4"
-          gh release upload prod-v3-v4-mrf "v3_mixer_3d_${{ inputs.mode }}.mp4" --repo "${{ github.repository }}" --clobber
+          ffmpeg -y -v error -i "v3_mixer_3d_${{ inputs.mode }}.mp4" \
+            -vf "fps=1.5,scale=384:-1,tile=4x3:padding=4:margin=4" -frames:v 1 -q:v 3 \
+            "v3_mixer_3d_${{ inputs.mode }}_sheet.jpg"
+          gh release upload prod-v3-v4-mrf "v3_mixer_3d_${{ inputs.mode }}.mp4" "v3_mixer_3d_${{ inputs.mode }}_sheet.jpg" --repo "${{ github.repository }}" --clobber

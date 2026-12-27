@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p src out_prev
-          gh release download "${{ inputs.release_tag }}" -p "escena_3d.py" -D src
+          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" -p "escena_3d.py" -D src
       - name: Install Blender 5.3.1 Mac ARM64
         run: |
           cd "$RUNNER_TEMP"
@@ -49,7 +49,7 @@ jobs:
           "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 \
             -P src/escena_3d.py -- previews7 out_prev "${{ inputs.res }}" "${{ inputs.spp }}"
           tar cf "${{ inputs.out_prefix }}_previews7.tar" -C out_prev .
-          gh release upload "${{ inputs.release_tag }}" "${{ inputs.out_prefix }}_previews7.tar" --clobber
+          gh release upload "${{ inputs.release_tag }}" "${{ inputs.out_prefix }}_previews7.tar" --repo "${{ github.repository }}" --clobber
 
   render16:
     if: ${{ inputs.mode != 'previews7' }}
@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p src "chunk_${{ matrix.idx }}"
-          gh release download "${{ inputs.release_tag }}" -p "escena_3d.py" -D src
+          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" -p "escena_3d.py" -D src
       - name: Install Blender 5.3.1 Mac ARM64
         run: |
           cd "$RUNNER_TEMP"

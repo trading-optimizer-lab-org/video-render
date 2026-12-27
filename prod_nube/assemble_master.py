@@ -144,21 +144,28 @@ def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float
         vf_parts.append(f"crop=iw*{k:.4f}:ih*{k:.4f}:iw*{flags['crop_all_pct']:.4f}:ih*{flags['crop_all_pct']:.4f}")
 
     # Time adjustment: never freeze abruptly! Prefer slight slow-mo (down to 0.72x) or smooth loop.
+    scale_chain = f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:in_color_matrix=auto:out_color_matrix=bt709:out_range=tv,crop={W}:{H},setsar=1"
     if target_dur <= avail:
-        speed = 1.0
-        vf_parts.append(f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}")
+        vf_parts.append(scale_chain)
     elif target_dur <= avail / 0.72:
         pts_mult = target_dur / avail
         vf_parts.append(f"setpts={pts_mult:.5f}*PTS")
-        vf_parts.append(f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}")
+        vf_parts.append(scale_chain)
     else:
         # Smooth seamless stream loop handled via -stream_loop -1 below
-        vf_parts.append(f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}")
+        vf_parts.append(scale_chain)
 
     if grade:
         vf_parts.append("unsharp=5:5:0.35:3:3:0.0,eq=contrast=1.04:saturation=0.92:brightness=-0.01")
     vf_parts.append(f"fps={FPS},format=yuv420p")
 
+    enc_flags = [
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-profile:v", "high", "-level", "4.1",
+        "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-video_track_timescale", "12288", "-bf", "2", "-g", "48", "-sc_threshold", "0",
+        "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+    ]
     cmd = ["ffmpeg", "-y", "-v", "error"]
     if target_dur > avail / 0.72:
         cmd += ["-stream_loop", "-1"]
@@ -171,10 +178,9 @@ def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float
         cmd += [
             "-t", f"{target_dur:.4f}",
             "-an",
-            "-filter_complex", f"[0:v]{vf_chain}[bg];[bg][1:v]overlay=0:0:format=auto[vout]",
+            "-filter_complex", f"[0:v]{vf_chain}[bg];[bg][1:v]overlay=0:0:format=auto,format=yuv420p[vout]",
             "-map", "[vout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            *enc_flags,
             str(out_mp4),
         ]
     else:
@@ -182,8 +188,7 @@ def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float
             "-t", f"{target_dur:.4f}",
             "-an",
             "-vf", ",".join(vf_parts),
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            *enc_flags,
             str(out_mp4),
         ]
     run(cmd)
@@ -308,10 +313,23 @@ def main() -> int:
     if missing:
         raise FileNotFoundError(f"Missing media for shots: {missing[:10]} (total {len(missing)})")
 
+    # Verify uniform pixel/color metadata across rendered shots before stream-copy concat
+    shot_files = [tmp_dir / f"S{x['id']}.mp4" for x in timeline]
+    sigs = set()
+    for sf in (shot_files[:1] + shot_files[1::max(1, len(shot_files)//12)]):
+        sig = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height,pix_fmt,color_range,color_space,r_frame_rate",
+             "-of", "csv=p=0", str(sf)],
+            text=True,
+        ).strip()
+        sigs.add(sig)
+    print(f"Concat uniformity signatures ({len(sigs)}):", sorted(sigs), flush=True)
     concat_txt = out_dir / "_concat.txt"
     concat_txt.write_text("\n".join(concat_lines), encoding="utf-8")
     vid_only = out_dir / "_video_only.mp4"
-    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(vid_only)])
+    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+         "-c", "copy", "-video_track_timescale", "12288", str(vid_only)])
 
     # 2. Mix voice + subtle stereo foley bed
     n_tot = int(math.ceil(total_sec * SR))
@@ -337,14 +355,15 @@ def main() -> int:
     run([
         "ffmpeg", "-y", "-v", "error",
         "-i", str(vid_only), "-i", str(mix_14),
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(SR),
+        "-c:v", "copy", "-video_track_timescale", "12288",
+        "-c:a", "aac", "-b:a", "192k", "-ar", str(SR),
         "-shortest", "-movflags", "+faststart",
         str(final_mp4),
     ])
 
     # 4. Automated QA: blackdetect, freezedetect, 2s contact sheets
-    bd = run(["ffmpeg", "-i", str(final_mp4), "-vf", "blackdetect=d=0.25:pix_th=0.05", "-an", "-f", "null", "-"], capture=True)
-    fd = run(["ffmpeg", "-i", str(final_mp4), "-vf", "freezedetect=n=0.002:d=2.5", "-an", "-f", "null", "-"], capture=True)
+    bd = run(["ffmpeg", "-reinit_filter", "0", "-i", str(final_mp4), "-vf", "blackdetect=d=0.25:pix_th=0.05", "-an", "-f", "null", "-"], capture=True)
+    fd = run(["ffmpeg", "-reinit_filter", "0", "-i", str(final_mp4), "-vf", "freezedetect=n=0.002:d=2.5", "-an", "-f", "null", "-"], capture=True)
     black_hits = len(re.findall(r"black_start:", bd.stderr))
     freeze_hits = len(re.findall(r"freeze_start:", fd.stderr))
 
@@ -352,14 +371,14 @@ def main() -> int:
     # Sample ~30 evenly spaced frames into a crisp 6x5 overview + 2s hook sheet
     step = max(2.0, total_sec / 30.0)
     run([
-        "ffmpeg", "-y", "-v", "error", "-i", str(final_mp4),
+        "ffmpeg", "-y", "-v", "error", "-reinit_filter", "0", "-i", str(final_mp4),
         "-vf", f"fps=1/{step:.2f},scale=384:-1,tile=6x5:padding=4:margin=4",
         "-frames:v", "1", "-q:v", "3", str(sheet),
     ])
     hook_sheet = out_dir / "hoja_hook_2s.jpg"
     run([
-        "ffmpeg", "-y", "-v", "error", "-i", str(final_mp4),
-        "-t", "60", "-vf", "fps=0.5,scale=384:-1,tile=6x5:padding=4:margin=4",
+        "ffmpeg", "-y", "-v", "error", "-reinit_filter", "0", "-ss", "0", "-t", "60", "-i", str(final_mp4),
+        "-vf", "fps=0.5,scale=384:-1,tile=6x5:padding=4:margin=4",
         "-frames:v", "1", "-q:v", "3", str(hook_sheet),
     ])
 

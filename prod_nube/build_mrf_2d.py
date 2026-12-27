@@ -37,8 +37,10 @@ function easeOut(x){{return 1-Math.pow(1-Math.min(1,Math.max(0,x)),3);}}
 function clamp(x,a,b){{return Math.min(b,Math.max(a,x));}}
 window.setFrame=function(t,dur,p){{
   document.getElementById('pb').style.width=(clamp(p,0,1)*100).toFixed(2)+'%';
-  const h=easeOut(t/0.4); const hdr=document.getElementById('hdr');
-  hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*12).toFixed(1)+'px)';
+  const h=easeOut(t/0.35); const hdr=document.getElementById('hdr');
+  hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*10).toFixed(1)+'px)';
+  const stg=document.querySelector('.stage');
+  if(stg){{const sc=1.0+clamp(p,0,1)*0.032;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
   {js}
 }};
 window.setFrame(0,10,0);
@@ -50,10 +52,11 @@ def svg_conveyor_cell(eye: str, title: str, badge: str, accent: str, sublabel: s
       <circle cx="885" cy="330" r="6"/><circle cx="920" cy="312" r="5"/><circle cx="855" cy="306" r="4"/>
       <circle cx="940" cy="334" r="5"/><circle cx="870" cy="340" r="4"/>
     </g>""" if sparks else ""
-    ch = """<g id="xhair" stroke="#EF4444" stroke-width="4" fill="none">
-      <circle cx="860" cy="348" r="78" stroke-dasharray="14,10"/>
-      <line x1="760" y1="348" x2="960" y2="348"/><line x1="860" y1="248" x2="860" y2="448"/>
-      <text x="860" y="232" text-anchor="middle" fill="#FCA5A5" font-size="22" font-family="JetBrains Mono, monospace" font-weight="800" stroke="none">THERMAL SPIKE DETECTED</text>
+    ch = """<g id="xhair" stroke="#EF4444" stroke-width="5" fill="none">
+      <circle cx="860" cy="348" r="82" stroke-dasharray="14,10"/>
+      <line x1="752" y1="348" x2="968" y2="348"/><line x1="860" y1="240" x2="860" y2="456"/>
+      <rect x="655" y="168" width="410" height="48" rx="10" fill="#0D1117" fill-opacity="0.94" stroke="#EF4444" stroke-width="3"/>
+      <text x="860" y="200" text-anchor="middle" fill="#FEE2E2" font-size="24" font-family="JetBrains Mono, monospace" font-weight="800" stroke="none">THERMAL SPIKE DETECTED</text>
     </g>""" if crosshair else ""
     return page(eye, title, badge, accent, f"""
     <svg viewBox="0 0 1720 720" width="1720" height="720">
@@ -82,7 +85,7 @@ def svg_conveyor_cell(eye: str, title: str, badge: str, accent: str, sublabel: s
     const shift = {'0' if crosshair else 'Math.sin(t*1.2)*26'};
     document.getElementById('stream').setAttribute('transform', 'translate('+shift.toFixed(1)+',0)');
     {'const sc = 0.65+0.45*Math.sin(t*9); document.getElementById("sparks").setAttribute("opacity", sc.toFixed(2)); document.getElementById("sparks").setAttribute("transform","translate(0,"+((-Math.abs(Math.sin(t*6))*14).toFixed(1))+")");' if sparks else ''}
-    {'const xr = 0.55+0.45*Math.sin(t*5); document.getElementById("xhair").setAttribute("opacity", xr.toFixed(2));' if crosshair else ''}
+    {'const xr = 0.78+0.22*Math.sin(t*5); document.getElementById("xhair").setAttribute("opacity", xr.toFixed(2));' if crosshair else ''}
     """, src)
 
 
@@ -146,7 +149,7 @@ def build_all_shots() -> dict[str, str]:
         "document.querySelectorAll('.panel').forEach((el,i)=>{const q=easeOut((t-i*0.3)/0.5);el.style.opacity=q.toFixed(2);});",
         "SOURCE: FIRE ROVER / RESOURCE RECYCLING")
     # 04 Stopwatch 60s
-    S["04"] = page("RACE OVERVIEW", "Six Machines in Roughly Sixty Seconds", "00:00 -> 00:60", "#38BDF8",
+    S["04"] = page("RACE OVERVIEW", "Six Machines in Roughly Sixty Seconds", "00:00 → 01:00", "#38BDF8",
         """<div style="display:flex;align-items:center;gap:80px;width:100%;max-width:1600px;">
           <div class="panel" style="width:420px;height:420px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:10px solid #38BDF8;">
             <div id="sw" style="font-family:JetBrains Mono,monospace;font-size:108px;font-weight:800;color:#F8FAFC;">00:00</div>
@@ -160,7 +163,7 @@ def build_all_shots() -> dict[str, str]:
             <div><strong style="color:#EF4444;">06</strong> · NIR Optical Sorter &amp; Baler</div>
           </div>
         </div>""",
-        "const sec=Math.min(60,Math.floor(easeOut(t/(dur*0.85))*60));document.getElementById('sw').textContent='00:'+String(sec).padStart(2,'0');",
+        "const sec=Math.min(60,Math.floor(easeOut(t/(dur*0.85))*60));document.getElementById('sw').textContent=sec>=60?'01:00':'00:'+String(sec).padStart(2,'0');",
         "OPEN MACHINERY · MRF 6-STATION GAUNTLET")
     # 05 Arlington Heights callback
     S["05"] = page("ARLINGTON HEIGHTS, IL · DEC 6, 2024", "Where One Suspected Cell Triggered a Blast", "NOT PROVEN", "#EF4444",
@@ -213,7 +216,7 @@ def build_all_shots() -> dict[str, str]:
             <div style="font-size:30px;font-weight:700;margin-top:18px;">2025 RECORD</div>
           </div>
         </div>""",
-        "const q=easeOut(t/(dur*0.65));document.getElementById('b24').style.height=(q*310).toFixed(1)+'px';document.getElementById('b25').style.height=(q*360).toFixed(1)+'px';",
+        "const q=easeOut(t/(dur*0.65));document.getElementById('b24').style.height=(q*345).toFixed(1)+'px';document.getElementById('b25').style.height=(q*360).toFixed(1)+'px';",
         "SOURCE: FIRE ROVER / RESOURCE RECYCLING (US & CANADA)")
     # 09 Damages $2.5B+
     S["09"] = page("FINANCIAL IMPACT", "Over $2.5 Billion in Reported Damage", "~50% AT MRFs", "#EF4444",
@@ -315,30 +318,83 @@ def build_all_shots() -> dict[str, str]:
         "OVER 1 BILLION DISPOSABLE VAPES TOSSED PER YEAR")
     # 17 Summary S1
     S["17"] = svg_station_summary(1, 10, "Station 1 Complete — Bags Opened", ["Blunt metering teeth saved rigid glass bottles", "Flat battery stayed cushioned inside folded cardboard", "Next: sizing mixed waste inside a spinning barrel"])
-    # 18..21 Trommel
-    for sid, ttl, note in [
-        ("18", "The Giant Tilted Steel Sieve", "STATION 2 · TROMMEL"),
-        ("19", "Tumbling Physics Inside the Trommel", "LIFT & DROP"),
-        ("20", "Small Fines Drop — Big Cans Slide Forward", "SIZE SEPARATION"),
-        ("21", "A Fork of Pure Luck for the Battery", "SLIP OR RIDE"),
-    ]:
-        S[sid] = page("STATION 2 · ROTATING TROMMEL", ttl, note, "#F59E0B",
-            """<svg viewBox="0 0 1720 680" width="1720" height="680">
-              <rect x="200" y="160" width="1320" height="320" rx="160" fill="#1E293B" stroke="#38BDF8" stroke-width="8"/>
-              <g id="holes" fill="#0D1117" stroke="#64748B" stroke-width="3">
-                <circle cx="440" cy="435" r="22"/><circle cx="580" cy="435" r="22"/><circle cx="720" cy="435" r="22"/>
-                <circle cx="860" cy="435" r="22"/><circle cx="1000" cy="435" r="22"/><circle cx="1140" cy="435" r="22"/>
-              </g>
-              <g id="drops">
-                <circle cx="580" cy="510" r="14" fill="#94A3B8"/><circle cx="720" cy="555" r="12" fill="#38BDF8"/>
-                <circle cx="860" cy="520" r="14" fill="#CBD5E1"/>
-                <rect x="1080" y="290" width="90" height="50" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="4"/>
-                <rect x="1220" y="275" width="130" height="65" rx="6" fill="#92400E" stroke="#F59E0B" stroke-width="3"/>
-              </g>
-              <text x="860" y="635" text-anchor="middle" fill="#E2E8F0" font-size="28" font-weight="800">CAPS &amp; GLASS SHARDS DROP · CARTONS &amp; BOTTLES RIDE ON</text>
-            </svg>""",
-            "const y=(t*90)%80;document.getElementById('drops').setAttribute('transform','translate('+(Math.sin(t*1.8)*22).toFixed(1)+','+(y*0.18).toFixed(1)+')');",
-            "STATION 2: TILTED PERFORATED STEEL DRUM")
+    # 18..21 Trommel (4 distinct views: tilted drum, cross-section tumble, screen hole zoom, fork decision)
+    S["18"] = page("STATION 2 · ROTATING TROMMEL", "The Giant Tilted Steel Sieve", "STATION 2 · TROMMEL", "#F59E0B",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <g transform="rotate(6 860 330)">
+            <rect x="210" y="170" width="1300" height="290" rx="145" fill="#1E293B" stroke="#38BDF8" stroke-width="8"/>
+            <g id="ribs" stroke="#475569" stroke-width="5">
+              <line x1="450" y1="175" x2="450" y2="455"/><line x1="680" y1="175" x2="680" y2="455"/>
+              <line x1="910" y1="175" x2="910" y2="455"/><line x1="1140" y1="175" x2="1140" y2="455"/>
+            </g>
+            <g id="flowitems">
+              <rect x="330" y="340" width="110" height="58" rx="6" fill="#92400E" stroke="#F59E0B" stroke-width="3"/>
+              <circle cx="560" cy="365" r="24" fill="#38BDF8"/>
+              <rect x="760" y="352" width="76" height="40" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="4"/>
+            </g>
+          </g>
+          <text x="150" y="310" fill="#7DD3FC" font-size="24" font-family="JetBrains Mono, monospace" font-weight="800">IN →</text>
+          <text x="1540" y="425" fill="#FDE68A" font-size="24" font-family="JetBrains Mono, monospace" font-weight="800">OUT →</text>
+          <text x="860" y="615" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">GENTLE 5°–8° TILT + SLOW SPIN = GRAVITY-FED SORTING</text>
+        </svg>""",
+        "document.getElementById('flowitems').setAttribute('transform','translate('+((t*140)%620).toFixed(1)+','+(Math.sin(t*5)*10).toFixed(1)+')');",
+        "STATION 2: TILTED PERFORATED STEEL DRUM")
+    S["19"] = page("STATION 2 · END CROSS-SECTION", "Tumbling Physics Inside the Trommel", "LIFT & DROP", "#F59E0B",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <g id="ring" transform="translate(860,330)">
+            <circle r="215" fill="#0F172A" stroke="#38BDF8" stroke-width="10" stroke-dasharray="46,18"/>
+            <rect x="-12" y="-210" width="24" height="42" rx="4" fill="#F59E0B"/>
+            <rect x="-12" y="168" width="24" height="42" rx="4" fill="#F59E0B"/>
+            <rect x="-210" y="-12" width="42" height="24" rx="4" fill="#F59E0B"/>
+            <rect x="168" y="-12" width="42" height="24" rx="4" fill="#F59E0B"/>
+          </g>
+          <g id="tumble">
+            <rect x="755" y="435" width="70" height="36" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="4"/>
+            <circle cx="870" cy="455" r="24" fill="#38BDF8"/>
+            <circle cx="940" cy="472" r="14" fill="#CBD5E1"/>
+            <rect x="810" y="395" width="90" height="42" rx="6" fill="#92400E" stroke="#F59E0B" stroke-width="3"/>
+          </g>
+          <text x="860" y="620" text-anchor="middle" fill="#FDE68A" font-size="30" font-weight="800">LIFTER FLIGHTS CARRY WASTE UP · GRAVITY CASCADES IT FREE</text>
+        </svg>""",
+        """document.getElementById('ring').setAttribute('transform','translate(860,330) rotate('+(t*52).toFixed(1)+')');
+        const lift=Math.sin(t*3.2)*38;document.getElementById('tumble').setAttribute('transform','translate('+(-Math.abs(Math.sin(t*3.2))*45).toFixed(1)+','+(-Math.abs(lift)).toFixed(1)+')');""",
+        "STATION 2: CROSS-SECTION LIFTER FLIGHT ACTION")
+    S["20"] = page("STATION 2 · SCREEN WALL ZOOM", "Small Fines Drop — Big Cans Slide Forward", "SIZE SEPARATION", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="140" y="310" width="260" height="44" rx="8" fill="#334155" stroke="#38BDF8" stroke-width="4"/>
+          <rect x="520" y="310" width="240" height="44" rx="8" fill="#334155" stroke="#38BDF8" stroke-width="4"/>
+          <rect x="880" y="310" width="240" height="44" rx="8" fill="#334155" stroke="#38BDF8" stroke-width="4"/>
+          <rect x="1240" y="310" width="340" height="44" rx="8" fill="#334155" stroke="#38BDF8" stroke-width="4"/>
+          <text x="460" y="395" text-anchor="middle" fill="#7DD3FC" font-size="22" font-family="JetBrains Mono, monospace" font-weight="800">~2 IN</text>
+          <text x="820" y="395" text-anchor="middle" fill="#7DD3FC" font-size="22" font-family="JetBrains Mono, monospace" font-weight="800">~2 IN</text>
+          <text x="1180" y="395" text-anchor="middle" fill="#7DD3FC" font-size="22" font-family="JetBrains Mono, monospace" font-weight="800">~2 IN</text>
+          <g id="fines" fill="#94A3B8">
+            <circle cx="460" cy="430" r="16"/><circle cx="820" cy="465" r="14"/><circle cx="1180" cy="445" r="18"/>
+          </g>
+          <g id="bigcan">
+            <rect x="240" y="210" width="160" height="96" rx="14" fill="#F59E0B" stroke="#FEF08A" stroke-width="5"/>
+            <text x="320" y="268" text-anchor="middle" fill="#0D1117" font-size="24" font-weight="800">CAN</text>
+          </g>
+          <text x="860" y="610" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">CAPS &amp; SHARDS FALL THROUGH · CONTAINERS BRIDGE THE HOLES</text>
+        </svg>""",
+        """const drop=(t*160)%190;document.getElementById('fines').setAttribute('transform','translate(0,'+drop.toFixed(1)+')');
+        document.getElementById('bigcan').setAttribute('transform','translate('+((t*180)%1080).toFixed(1)+',0)');""",
+        "STATION 2: 2-INCH PERFORATION SEPARATION")
+    S["21"] = page("STATION 2 · THE FORK", "A Fork of Pure Luck for the Battery", "SLIP OR RIDE", "#EF4444",
+        """<div style="display:flex;gap:46px;width:100%;max-width:1620px;align-items:stretch;">
+          <div class="panel" style="flex:1;border-top:8px solid #38BDF8;">
+            <div style="font-family:JetBrains Mono,monospace;font-size:24px;color:#38BDF8;font-weight:800;">PATH A · LOOSE CELL</div>
+            <div style="font-size:38px;font-weight:800;margin:20px 0;">Falls into Glass Fines</div>
+            <div style="font-size:26px;color:#CBD5E1;">Bare vape cell fits right through a 2-inch hole into the fines pile.</div>
+          </div>
+          <div class="panel" style="flex:1;border-top:8px solid #EF4444;">
+            <div style="font-family:JetBrains Mono,monospace;font-size:24px;color:#EF4444;font-weight:800;">PATH B · CUSHIONED IN BOX</div>
+            <div style="font-size:38px;font-weight:800;margin:20px 0;">Rides Straight Ahead</div>
+            <div style="font-size:26px;color:#FECACA;">Wedged inside cardboard, it bridges every perforation onto Station 3.</div>
+          </div>
+        </div>""",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.18)/0.35).toFixed(2));",
+        "STATION 2: SIZE-ONLY BLIND SPOT")
     S["22"] = svg_station_summary(2, 22, "Station 2 Complete — Fines Knocked Out", ["Small caps and glass shards dropped through trommel holes", "Large bottles, steel cans, and cardboard move forward", "Next: splitting flat 2D paper from rolling 3D containers"])
     # 23..25 Star screen & Ballistic separator
     S["23"] = page("STATION 3 · STAR SCREENS", "Flat Paper Climbs Uphill — Round Bottles Roll Back", "2D vs 3D SPLIT", "#F59E0B",
@@ -389,21 +445,57 @@ def build_all_shots() -> dict[str, str]:
         "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.3)/0.5).toFixed(2));",
         "STATION 3: BALLISTIC SEPARATOR FAILURE MODE")
     S["26"] = svg_station_summary(3, 34, "Station 3 Complete — River Splits in Two", ["Dry flat paper & cardboard head toward hydraulic baler", "3D cans, jugs, and bottles drop onto the metal line", "Next: pulling steel cans straight up with zero contact"])
-    # 27..29 Cross-belt magnet
-    for sid, ttl in [("27", "Cross-Belt Magnet Hangs Above the Stream"), ("28", "Ferromagnetic Steel Snaps Straight Upward"), ("29", "Aluminum Soda Cans Don't Budge a Millimeter")]:
-        S[sid] = page("STATION 4 · CROSS-BELT MAGNET", ttl, "STEEL ONLY", "#38BDF8",
-            """<svg viewBox="0 0 1720 680" width="1720" height="680">
-              <rect x="640" y="90" width="440" height="90" rx="14" fill="#1E293B" stroke="#38BDF8" stroke-width="6"/>
-              <text x="860" y="145" text-anchor="middle" fill="#38BDF8" font-size="28" font-weight="800">OVERHEAD MAGNET</text>
-              <rect x="120" y="450" width="1480" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
-              <rect id="steel" x="800" y="370" width="68" height="80" rx="6" fill="#94A3B8" stroke="#38BDF8" stroke-width="5"/>
-              <rect id="alum" x="500" y="370" width="60" height="80" rx="10" fill="#F59E0B" stroke="#FEF08A" stroke-width="4"/>
-              <rect x="1120" y="398" width="84" height="46" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="4"/>
-              <text x="860" y="595" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">STEEL = MAGNETIC · ALUMINUM &amp; PLASTIC = IGNORED</text>
-            </svg>""",
-            """const pull=easeOut((t%3.2)/1.1)*190;document.getElementById('steel').setAttribute('y',(370-pull).toFixed(1));
-            const ax=(t*160)%1100;document.getElementById('alum').setAttribute('x',(260+ax).toFixed(1));""",
-            "STATION 4: FERROMAGNETIC EXTRACTION")
+    # 27..29 Cross-belt magnet (3 distinct action views!)
+    S["27"] = page("STATION 4 · CROSS-BELT MAGNET", "Cross-Belt Magnet Hangs Above the Stream", "OVERVIEW", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="580" y="80" width="560" height="105" rx="22" fill="#0F172A" stroke="#38BDF8" stroke-width="6"/>
+          <rect x="610" y="102" width="500" height="62" rx="12" fill="#1E293B" stroke="#7DD3FC" stroke-width="3" stroke-dasharray="18,12"/>
+          <text x="860" y="143" text-anchor="middle" fill="#38BDF8" font-size="28" font-weight="800">CROSS-BELT MAGNET</text>
+          <path d="M860 185 L860 440" stroke="#38BDF8" stroke-width="4" stroke-dasharray="10,12" opacity="0.65"/>
+          <rect x="120" y="450" width="1480" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <g id="parade">
+            <rect x="300" y="370" width="62" height="80" rx="6" fill="#94A3B8" stroke="#38BDF8" stroke-width="5"/>
+            <rect x="560" y="370" width="58" height="80" rx="10" fill="#F59E0B" stroke="#FEF08A" stroke-width="4"/>
+            <rect x="820" y="398" width="84" height="46" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="4"/>
+          </g>
+          <text x="860" y="595" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">PERPENDICULAR BELT CARRIES CAPTURED STEEL SIDEWAYS</text>
+        </svg>""",
+        "document.getElementById('parade').setAttribute('transform','translate('+((t*145)%620).toFixed(1)+',0)');",
+        "STATION 4: OVERHEAD MAGNET ARCHITECTURE")
+    S["28"] = page("STATION 4 · FERROMAGNETIC LIFT", "Ferromagnetic Steel Snaps Straight Upward", "ZERO CONTACT", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="640" y="85" width="440" height="92" rx="16" fill="#1E293B" stroke="#38BDF8" stroke-width="7"/>
+          <text x="860" y="142" text-anchor="middle" fill="#7DD3FC" font-size="28" font-weight="800">MAGNETIC POLE</text>
+          <g id="mfield" fill="none" stroke="#38BDF8" stroke-width="4" opacity="0.6">
+            <path d="M740 180 Q760 295 820 350"/><path d="M980 180 Q960 295 900 350"/>
+            <path d="M860 180 L860 350"/>
+          </g>
+          <rect x="120" y="455" width="1480" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <g id="snapsteel">
+            <rect x="815" y="365" width="90" height="90" rx="8" fill="#94A3B8" stroke="#38BDF8" stroke-width="6"/>
+            <text x="860" y="420" text-anchor="middle" fill="#0D1117" font-size="22" font-weight="800">STEEL</text>
+          </g>
+          <text x="860" y="595" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">IRON TIN CANS JUMP OFF THE BELT → SIDE CHUTE</text>
+        </svg>""",
+        """const u=easeOut((t%2.4)/0.95);const y=-u*186;
+        document.getElementById('snapsteel').setAttribute('transform','translate(0,'+y.toFixed(1)+')');
+        document.getElementById('mfield').setAttribute('opacity',(0.35+0.65*u).toFixed(2));""",
+        "STATION 4: FERROMAGNETIC EXTRACTION")
+    S["29"] = page("STATION 4 · NON-FERROUS MISS", "Aluminum Soda Cans Don't Budge a Millimeter", "IGNORED", "#F59E0B",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="640" y="85" width="440" height="92" rx="16" fill="#1E293B" stroke="#64748B" stroke-width="6"/>
+          <text x="860" y="142" text-anchor="middle" fill="#94A3B8" font-size="28" font-weight="800">ZERO PULL ON ALUM</text>
+          <rect x="120" y="450" width="1480" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <g id="passline">
+            <rect x="300" y="365" width="84" height="85" rx="12" fill="#F59E0B" stroke="#FEF08A" stroke-width="5"/>
+            <text x="342" y="418" text-anchor="middle" fill="#0D1117" font-size="22" font-weight="800">AL</text>
+            <rect x="520" y="396" width="96" height="52" rx="8" fill="#EF4444" stroke="#FEF08A" stroke-width="5"/>
+            <text x="568" y="430" text-anchor="middle" fill="#FEF08A" font-size="18" font-weight="800">Li-ion</text>
+          </g>
+          <text x="860" y="595" text-anchor="middle" fill="#FDE68A" font-size="30" font-weight="800">ALUMINUM &amp; LITHIUM CELLS ROLL RIGHT UNDER UNTOUCHED</text>
+        </svg>""",
+        "document.getElementById('passline').setAttribute('transform','translate('+((t*240)%1040).toFixed(1)+',0)');",
+        "STATION 4: WHY ALUMINUM REQUIRES EDDY CURRENTS")
     S["30"] = page("PHYSICS WALL · 00:42", "How Do You Throw Aluminum With No Magnet?", "NON-FERROUS", "#F59E0B",
         """<div class="panel" style="width:1460px;text-align:center;border-top:8px solid #F59E0B;">
           <div style="font-size:58px;font-weight:800;margin-bottom:24px;">Aluminum + Plastic + Battery Still Mixed</div>
@@ -411,57 +503,132 @@ def build_all_shots() -> dict[str, str]:
         </div>""",
         "document.querySelector('.panel').style.opacity=easeOut(t/0.45).toFixed(3);",
         "STATION 5 PREVIEW: EDDY CURRENT PHYSICS")
-    # 31..34 Eddy current separator!
-    for sid, ttl in [
-        ("31", "High-Speed Alternating Magnet Rotor Inside Pulley"),
-        ("32", "Eddy Currents Make Aluminum Physically Leap"),
-        ("33", "No Hook. No Arm. Plastic Drops Straight Down."),
-        ("34", "How a Wrapped Battery Dodges the Leap"),
-    ]:
-        S[sid] = page("STATION 5 · EDDY CURRENT SEPARATOR", ttl, "MAGNETIC REPULSION", "#38BDF8",
-            """<svg viewBox="0 0 1720 680" width="1720" height="680">
-              <rect x="120" y="340" width="760" height="64" rx="32" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
-              <g id="rotor" transform="translate(880,372)">
-                <circle r="86" fill="#0F172A" stroke="#38BDF8" stroke-width="6"/>
-                <path d="M0 -86 A86 86 0 0 1 86 0 L0 0 Z" fill="#EF4444"/>
-                <path d="M0 86 A86 86 0 0 1 -86 0 L0 0 Z" fill="#38BDF8"/>
-              </g>
-              <line x1="1150" y1="360" x2="1150" y2="610" stroke="#94A3B8" stroke-width="10"/>
-              <circle id="acan" cx="930" cy="300" r="28" fill="#F59E0B" stroke="#FEF08A" stroke-width="4"/>
-              <rect id="pbot" x="920" y="310" width="54" height="32" rx="8" fill="#EF4444"/>
-              <text x="1370" y="590" text-anchor="middle" fill="#FDE68A" font-size="26" font-weight="800">ALUMINUM LEAPS →</text>
-              <text x="980" y="590" text-anchor="middle" fill="#94A3B8" font-size="26" font-weight="800">PLASTIC/CELL DROP ↓</text>
-            </svg>""",
-            """document.getElementById('rotor').setAttribute('transform','translate(880,372) rotate('+(t*420).toFixed(1)+')');
-            const u=(t*0.55)%1;
-            const ax=920+u*490, ay=300-Math.sin(u*Math.PI)*180+u*210;
-            document.getElementById('acan').setAttribute('cx',ax.toFixed(1));document.getElementById('acan').setAttribute('cy',ay.toFixed(1));
-            const px=920+u*105, py=310+u*u*240;
-            document.getElementById('pbot').setAttribute('x',px.toFixed(1));document.getElementById('pbot').setAttribute('y',py.toFixed(1));""",
-            "STATION 5: HIGH-SPEED ALTERNATING N-S ROTOR")
-    # 35..38 NIR optical sorter + air jets + black plastic blind spot
-    for sid, ttl, blind in [
-        ("35", "Single-File Bottles Race Into the Optical Hood", False),
-        ("36", "Near-Infrared Light Reads Each Plastic Fingerprint", False),
-        ("37", "Pinpoint Compressed-Air Jets Fire in Milliseconds", False),
-        ("38", "Blind Spot: Black Plastic Absorbs Infrared Light", True),
-    ]:
-        S[sid] = page("STATION 6 · NIR OPTICAL SORTER", ttl, "BLACK = BLIND" if blind else "AIR JETS", "#EF4444" if blind else "#38BDF8",
-            f"""<svg viewBox="0 0 1720 680" width="1720" height="680">
-              <rect x="620" y="70" width="460" height="120" rx="18" fill="#1E293B" stroke="{'#EF4444' if blind else '#38BDF8'}" stroke-width="5"/>
-              <polygon points="730,190 970,190 1060,410 640,410" fill="{'rgba(239,68,68,0.10)' if blind else 'rgba(56,189,248,0.18)'}"/>
-              <rect x="100" y="410" width="1520" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
-              <rect id="obj" x="300" y="348" width="76" height="62" rx="10" fill="{'#09090B' if blind else '#38BDF8'}" stroke="{'#EF4444' if blind else '#F8FAFC'}" stroke-width="4"/>
-              <line id="jet" x1="1120" y1="530" x2="1120" y2="410" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" opacity="0"/>
-              <text x="860" y="595" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">{'ZERO REFLECTION -> DARK VAPE SHELLS PASS UNSEEN' if blind else 'NIR SPECTRUM -> COORDINATE LOCK -> COMPRESSED AIR BLAST'}</text>
-            </svg>""",
-            f"""const u=(t*0.42)%1;const x=240+u*1180;let y=348;
-            const fire=(!{str(blind).lower()}) && u>0.68;
-            if(fire){{y=348-(u-0.68)*480;}}
-            document.getElementById('obj').setAttribute('x',x.toFixed(1));
-            document.getElementById('obj').setAttribute('y',y.toFixed(1));
-            document.getElementById('jet').setAttribute('opacity',fire?'1':'0');""",
-            "STATION 6: NEAR-INFRARED SPECTROSCOPY + AIR MANIFOLD")
+    # 31..34 Eddy current separator (4 distinct views!)
+    S["31"] = page("STATION 5 · INSIDE THE PULLEY", "High-Speed Alternating Magnet Rotor Inside Pulley", "3,000+ RPM", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <circle cx="860" cy="340" r="210" fill="#1E293B" stroke="#64748B" stroke-width="10"/>
+          <g id="edrotor" transform="translate(860,340)">
+            <path d="M0 -175 A175 175 0 0 1 175 0 L0 0 Z" fill="#EF4444"/>
+            <path d="M175 0 A175 175 0 0 1 0 175 L0 0 Z" fill="#38BDF8"/>
+            <path d="M0 175 A175 175 0 0 1 -175 0 L0 0 Z" fill="#EF4444"/>
+            <path d="M-175 0 A175 175 0 0 1 0 -175 L0 0 Z" fill="#38BDF8"/>
+            <circle r="44" fill="#0F172A" stroke="#F8FAFC" stroke-width="6"/>
+            <text x="68" y="-56" text-anchor="middle" fill="#FEF08A" font-size="30" font-weight="800">N</text>
+            <text x="68" y="80" text-anchor="middle" fill="#0D1117" font-size="30" font-weight="800">S</text>
+            <text x="-68" y="80" text-anchor="middle" fill="#FEF08A" font-size="30" font-weight="800">N</text>
+            <text x="-68" y="-56" text-anchor="middle" fill="#0D1117" font-size="30" font-weight="800">S</text>
+          </g>
+          <text x="860" y="625" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">ALTERNATING N–S POLES SPIN FAR FASTER THAN THE BELT</text>
+        </svg>""",
+        "document.getElementById('edrotor').setAttribute('transform','translate(860,340) rotate('+(t*360).toFixed(1)+')');",
+        "STATION 5: RARE-EARTH ROTOR CUTAWAY")
+    S["32"] = page("STATION 5 · MAGNETIC REPULSION", "Eddy Currents Make Aluminum Physically Leap", "INDUCED FIELD", "#F59E0B",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="100" y="360" width="760" height="64" rx="32" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <g id="rotor2" transform="translate(860,392)">
+            <circle r="86" fill="#0F172A" stroke="#38BDF8" stroke-width="6"/>
+            <path d="M0 -86 A86 86 0 0 1 86 0 L0 0 Z" fill="#EF4444"/><path d="M0 86 A86 86 0 0 1 -86 0 L0 0 Z" fill="#38BDF8"/>
+          </g>
+          <path d="M900 320 Q1160 80 1480 490" fill="none" stroke="#F59E0B" stroke-width="6" stroke-dasharray="14,10"/>
+          <line x1="1150" y1="360" x2="1150" y2="610" stroke="#94A3B8" stroke-width="10"/>
+          <circle id="acan2" cx="920" cy="300" r="34" fill="#F59E0B" stroke="#FEF08A" stroke-width="5"/>
+          <text x="1390" y="595" text-anchor="middle" fill="#FDE68A" font-size="28" font-weight="800">ALUMINUM FLIES OVER →</text>
+        </svg>""",
+        """document.getElementById('rotor2').setAttribute('transform','translate(860,392) rotate('+(t*480).toFixed(1)+')');
+        const u=(t*0.62)%1;const ax=900+u*580;const ay=(1-u)*(1-u)*320+2*(1-u)*u*80+u*u*490;
+        document.getElementById('acan2').setAttribute('cx',ax.toFixed(1));document.getElementById('acan2').setAttribute('cy',ay.toFixed(1));""",
+        "STATION 5: LORENTZ REPULSION ARC")
+    S["33"] = page("STATION 5 · GRAVITY DROP", "No Hook. No Arm. Plastic Drops Straight Down.", "NON-CONDUCTIVE", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="140" y="320" width="700" height="60" rx="30" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <circle cx="840" cy="350" r="76" fill="#0F172A" stroke="#64748B" stroke-width="5"/>
+          <line x1="1170" y1="340" x2="1170" y2="600" stroke="#94A3B8" stroke-width="10"/>
+          <path d="M900 320 Q985 330 1010 560" fill="none" stroke="#38BDF8" stroke-width="6" stroke-dasharray="12,10"/>
+          <rect id="pdrop" x="880" y="290" width="66" height="44" rx="10" fill="#38BDF8" stroke="#F8FAFC" stroke-width="4"/>
+          <text x="1000" y="618" text-anchor="middle" fill="#7DD3FC" font-size="28" font-weight="800">PLASTIC &amp; GLASS FALL SHORT</text>
+        </svg>""",
+        """const u=(t*0.62)%1;const px=900+u*110;const py=290+u*u*265;
+        document.getElementById('pdrop').setAttribute('x',px.toFixed(1));document.getElementById('pdrop').setAttribute('y',py.toFixed(1));""",
+        "STATION 5: SPLIT-CHUTE GRAVITY SEPARATION")
+    S["34"] = page("STATION 5 · BLIND SPOT", "How a Wrapped Battery Dodges the Leap", "INSULATED", "#EF4444",
+        """<div style="display:flex;gap:48px;width:100%;max-width:1620px;align-items:stretch;">
+          <div class="panel" style="flex:1;border-top:8px solid #F59E0B;text-align:center;">
+            <div style="font-family:JetBrains Mono,monospace;font-size:24px;color:#F59E0B;font-weight:800;">BARE ALUMINUM CAN</div>
+            <div style="font-size:48px;font-weight:800;margin:24px 0;color:#FEF08A;">THICK CONDUCTOR</div>
+            <div style="font-size:26px;color:#CBD5E1;">Strong eddy loop kicks the can over the divider chute.</div>
+          </div>
+          <div class="panel" style="flex:1;border-top:8px solid #EF4444;text-align:center;">
+            <div style="font-family:JetBrains Mono,monospace;font-size:24px;color:#EF4444;font-weight:800;">POUCH / PLASTIC VAPE</div>
+            <div style="font-size:48px;font-weight:800;margin:24px 0;color:#FCA5A5;">TOO WEAK / TINY</div>
+            <div style="font-size:26px;color:#FECACA;">Barely reacts to the rotor — drops straight into the plastic stream.</div>
+          </div>
+        </div>""",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.18)/0.35).toFixed(2));",
+        "STATION 5: WHY SMALL LITHIUM CELLS DROP WITH PLASTIC")
+    # 35..38 NIR optical sorter (4 distinct action views!)
+    S["35"] = page("STATION 6 · HIGH-SPEED FEED", "Single-File Bottles Race Into the Optical Hood", "3 m/s BELT", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="100" y="420" width="1520" height="58" rx="28" fill="#1E293B" stroke="#38BDF8" stroke-width="4"/>
+          <rect x="1060" y="130" width="480" height="290" rx="20" fill="#0F172A" stroke="#38BDF8" stroke-width="6"/>
+          <text x="1300" y="290" text-anchor="middle" fill="#7DD3FC" font-size="34" font-weight="800">NIR HOOD</text>
+          <g id="race">
+            <rect x="160" y="346" width="84" height="74" rx="12" fill="#38BDF8" stroke="#F8FAFC" stroke-width="4"/>
+            <rect x="420" y="352" width="76" height="68" rx="10" fill="#F59E0B" stroke="#FEF08A" stroke-width="4"/>
+            <rect x="690" y="368" width="90" height="52" rx="10" fill="#09090B" stroke="#EF4444" stroke-width="4"/>
+          </g>
+          <text x="860" y="595" text-anchor="middle" fill="#E2E8F0" font-size="30" font-weight="800">ACCELERATOR BELT SPACES BOTTLES FOR MILLISECOND SCANS</text>
+        </svg>""",
+        "document.getElementById('race').setAttribute('transform','translate('+((t*270)%720).toFixed(1)+',0)');",
+        "STATION 6: ACCELERATOR BELT ALIGNMENT")
+    S["36"] = page("STATION 6 · SPECTROSCOPY", "Near-Infrared Light Reads Each Plastic Fingerprint", "WAVELENGTH ID", "#38BDF8",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="580" y="55" width="560" height="90" rx="16" fill="#1E293B" stroke="#38BDF8" stroke-width="5"/>
+          <text x="860" y="110" text-anchor="middle" fill="#7DD3FC" font-size="28" font-weight="800">NIR SENSOR ARRAY</text>
+          <polygon points="700,145 1020,145 1130,350 590,350" fill="rgba(56,189,248,0.22)"/>
+          <rect x="760" y="295" width="200" height="60" rx="12" fill="#38BDF8" stroke="#F8FAFC" stroke-width="4"/>
+          <rect x="180" y="420" width="1360" height="170" rx="18" fill="#0F172A" stroke="#334155" stroke-width="4"/>
+          <text x="230" y="468" fill="#94A3B8" font-size="22" font-family="JetBrains Mono, monospace" font-weight="800">REFLECTED SPECTRUM</text>
+          <polyline id="spec" fill="none" stroke="#38BDF8" stroke-width="6" points="230,545 420,545 500,480 560,545 780,545 860,465 940,545 1200,545 1280,505 1480,545"/>
+          <text x="1480" y="468" text-anchor="end" fill="#F59E0B" font-size="26" font-family="JetBrains Mono, monospace" font-weight="800">MATCH: PET</text>
+        </svg>""",
+        "const o=0.65+0.35*Math.sin(t*8);document.getElementById('spec').setAttribute('opacity',o.toFixed(2));",
+        "STATION 6: NEAR-INFRARED SPECTRAL SIGNATURE")
+    S["37"] = page("STATION 6 · AIR MANIFOLD", "Pinpoint Compressed-Air Jets Fire in Milliseconds", "BLAST EJECT", "#F59E0B",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="100" y="405" width="760" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <rect x="930" y="470" width="160" height="90" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-width="5"/>
+          <text x="1010" y="525" text-anchor="middle" fill="#F59E0B" font-size="24" font-weight="800">AIR JET</text>
+          <g id="blast" stroke="#FEF08A" stroke-linecap="round">
+            <line x1="1010" y1="470" x2="1080" y2="210" stroke-width="18"/>
+            <line x1="985" y1="470" x2="1015" y2="240" stroke="#7DD3FC" stroke-width="10"/>
+            <line x1="1035" y1="470" x2="1145" y2="250" stroke="#7DD3FC" stroke-width="10"/>
+          </g>
+          <rect id="petfly" x="920" y="340" width="90" height="66" rx="12" fill="#38BDF8" stroke="#F8FAFC" stroke-width="5"/>
+          <rect x="1220" y="460" width="380" height="100" rx="16" fill="#0F172A" stroke="#38BDF8" stroke-width="5"/>
+          <text x="1410" y="522" text-anchor="middle" fill="#7DD3FC" font-size="28" font-weight="800">PET BIN ↑</text>
+          <text x="860" y="625" text-anchor="middle" fill="#FDE68A" font-size="30" font-weight="800">COMPRESSED AIR BLASTS TARGET BOTTLE OVER THE DIVIDER</text>
+        </svg>""",
+        """const u=(t*0.85)%1;const fire=u>0.22 && u<0.78;
+        document.getElementById('blast').setAttribute('opacity',fire?'1':'0.12');
+        const bx=fire?920+(u-0.22)*820:420+(u/0.22)*500;
+        const by=fire?340-Math.sin(((u-0.22)/0.56)*Math.PI)*200:340;
+        document.getElementById('petfly').setAttribute('x',bx.toFixed(1));
+        document.getElementById('petfly').setAttribute('y',by.toFixed(1));""",
+        "STATION 6: HIGH-SPEED PNEUMATIC EJECTION")
+    S["38"] = page("STATION 6 · BLIND SPOT", "Blind Spot: Black Plastic Absorbs Infrared Light", "BLACK = BLIND", "#EF4444",
+        """<svg viewBox="0 0 1720 680" width="1720" height="680">
+          <rect x="620" y="65" width="480" height="96" rx="18" fill="#1E293B" stroke="#EF4444" stroke-width="6"/>
+          <text x="860" y="124" text-anchor="middle" fill="#FCA5A5" font-size="28" font-weight="800">NO SIGNAL RETURNED</text>
+          <polygon points="730,161 990,161 1080,410 640,410" fill="rgba(239,68,68,0.14)"/>
+          <rect x="100" y="410" width="1520" height="58" rx="28" fill="#1E293B" stroke="#64748B" stroke-width="4"/>
+          <g id="blackobj">
+            <rect x="300" y="344" width="110" height="66" rx="10" fill="#09090B" stroke="#EF4444" stroke-width="5"/>
+            <text x="355" y="386" text-anchor="middle" fill="#FCA5A5" font-size="20" font-family="JetBrains Mono, monospace" font-weight="800">VAPE</text>
+          </g>
+          <text x="860" y="595" text-anchor="middle" fill="#FCA5A5" font-size="30" font-weight="800">CARBON-BLACK PIGMENT ABSORBS NIR → PASSES STRAIGHT THROUGH</text>
+        </svg>""",
+        "document.getElementById('blackobj').setAttribute('transform','translate('+((t*240)%1100).toFixed(1)+',0)');",
+        "STATION 6: CARBON-BLACK OPTICAL BLIND SPOT")
     # 39 Complete 00:58
     S["39"] = svg_station_summary(6, 58, "All Six Stations Complete — Four Clean Chutes", ["Paper/cardboard, steel, aluminum, and PET/HDPE split in seconds", "Flat pouch cells and dark plastic housings still slip through", "Final stop: the high-force hydraulic baler"], "#F59E0B")
     # 40 Baler
@@ -476,7 +643,7 @@ def build_all_shots() -> dict[str, str]:
         "const push=easeOut((t%4)/2.2)*520;document.getElementById('ram').setAttribute('x',(260+push).toFixed(1));",
         "HYDRAULIC BALER COMPACTION HAZARD")
     # 41 Thermal runaway
-    S["41"] = page("MICRO CUTAWAY · THERMAL RUNAWAY", "Separator Tears -> Internal Short Circuit", "SECONDS", "#EF4444",
+    S["41"] = page("MICRO CUTAWAY · THERMAL RUNAWAY", "Separator Tears → Internal Short Circuit", "SECONDS", "#EF4444",
         """<svg viewBox="0 0 1720 680" width="1720" height="680">
           <rect x="340" y="160" width="1040" height="110" rx="12" fill="#38BDF8"/>
           <text x="860" y="226" text-anchor="middle" fill="#0D1117" font-size="32" font-weight="800">CATHODE</text>
@@ -488,17 +655,20 @@ def build_all_shots() -> dict[str, str]:
         </svg>""",
         "const r=28+Math.sin(t*10)*18+easeOut(t/dur)*75;document.getElementById('short').setAttribute('r',r.toFixed(1));",
         "LITHIUM-ION THERMAL RUNAWAY MECHANISM")
-    # 42 Self-oxygen bale
+    # 42 Self-oxygen bale (unclipped label + clear water spray layers!)
     S["42"] = page("SELF-FUELED FIRE", "Why Water Barely Reaches Inside a Tight Bale", "OWN OXYGEN", "#EF4444",
         """<svg viewBox="0 0 1720 680" width="1720" height="680">
-          <rect x="500" y="140" width="720" height="400" rx="20" fill="#78350F" stroke="#D97706" stroke-width="6"/>
-          <circle id="core" cx="860" cy="340" r="85" fill="#EF4444" fill-opacity="0.75" stroke="#FEF08A" stroke-width="8"/>
-          <text x="860" y="348" text-anchor="middle" fill="#FEF08A" font-size="26" font-weight="800">HOT CORE</text>
-          <line x1="200" y1="220" x2="490" y2="290" stroke="#38BDF8" stroke-width="14" stroke-linecap="round"/>
-          <text x="320" y="190" text-anchor="middle" fill="#7DD3FC" font-size="26" font-weight="800">WATER SPRAY</text>
-          <text x="860" y="615" text-anchor="middle" fill="#FCA5A5" font-size="30" font-weight="800">RELEASES OWN OXYGEN · IGNITES HOURS AFTER CLOSING</text>
+          <rect x="490" y="130" width="740" height="410" rx="22" fill="#78350F" stroke="#D97706" stroke-width="6"/>
+          <line x1="510" y1="220" x2="1210" y2="220" stroke="#92400E" stroke-width="4"/>
+          <line x1="510" y1="450" x2="1210" y2="450" stroke="#92400E" stroke-width="4"/>
+          <circle id="core" cx="860" cy="335" r="108" fill="#EF4444" fill-opacity="0.82" stroke="#FEF08A" stroke-width="8"/>
+          <text x="860" y="344" text-anchor="middle" fill="#FEF08A" font-size="26" font-weight="800">HOT CORE</text>
+          <path d="M180 200 Q340 230 480 285" fill="none" stroke="#38BDF8" stroke-width="18" stroke-linecap="round"/>
+          <path d="M180 265 Q335 280 480 315" fill="none" stroke="#7DD3FC" stroke-width="12" stroke-linecap="round" stroke-dasharray="18,12"/>
+          <text x="310" y="168" text-anchor="middle" fill="#7DD3FC" font-size="28" font-weight="800">WATER SPRAY</text>
+          <text x="860" y="618" text-anchor="middle" fill="#FCA5A5" font-size="30" font-weight="800">RELEASES OWN OXYGEN · IGNITES HOURS AFTER CLOSING</text>
         </svg>""",
-        "const r=72+Math.sin(t*6)*20;document.getElementById('core').setAttribute('r',r.toFixed(1));",
+        "const r=102+Math.sin(t*5)*14;document.getElementById('core').setAttribute('r',r.toFixed(1));",
         "SELF-OXYGENATING LITHIUM OXIDE BREAKDOWN")
     # 43 Q1 2025 spike
     S["43"] = page("NORTH AMERICA · EARLY 2025 SPIKE", "104+ Major Fires in Q1 2025 Alone", "448 TOTAL 2025", "#EF4444",
@@ -546,7 +716,7 @@ def build_all_shots() -> dict[str, str]:
             <div style="font-size:26px;color:#CBD5E1;margin-top:16px;">Targeted suppression without entering smoke</div>
           </div>
         </div>""",
-        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.35)/0.5).toFixed(2));",
+        "document.querySelectorAll('.panel').forEach((e,i)=>e.style.opacity=easeOut((t-i*0.12)/0.3).toFixed(2));",
         "VEOLIA BEIGHTON REBUILD · NOV 2025")
     # 47 Hook-Peak Rhyme!
     S["47"] = svg_conveyor_cell("THE UNSOLVED LOOP · 11:00", "Six Clever Machines — One Unseen Cell", "HOOK RHYME", "#EF4444", "STOPPING THE SPARK STARTS BEFORE THE TRUCK TIPS", sparks=False, crosshair=True)

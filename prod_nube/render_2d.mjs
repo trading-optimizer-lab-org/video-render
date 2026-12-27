@@ -64,7 +64,11 @@ try {
       "-y", "-v", "error",
       "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", String(args.fps),
       "-i", "-",
+      "-vf", "scale=out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv420p",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+      "-profile:v", "high", "-level", "4.1",
+      "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+      "-video_track_timescale", "12288", "-bf", "2", "-g", "48", "-sc_threshold", "0",
       "-pix_fmt", "yuv420p", "-movflags", "+faststart",
       args.out,
     ], { stdio: ["pipe", "inherit", "inherit"] });

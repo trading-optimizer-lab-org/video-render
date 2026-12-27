@@ -131,16 +131,27 @@ def make_pbr_mat(name, base_tint, metal=0.0, rough=0.45, clearcoat=0.0, diff=Non
     return m
 
 
-# Materials — STRICT distinct color coding (fixed vs moving!)
-mat_asphalt = make_pbr_mat("Asphalt", (0.14, 0.15, 0.17), metal=0.0, rough=0.55, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=0.22)
-mat_chassis = make_pbr_mat("ChassisBlueSteel", (0.16, 0.22, 0.29), metal=0.82, rough=0.40, clearcoat=0.15, diff=TEX["mp_diff"], r_map=TEX["mp_rough"], n_map=TEX["mp_nor"], scale=1.4)
-mat_cab = make_pbr_mat("CabCleanSlate", (0.72, 0.76, 0.80), metal=0.25, rough=0.30, clearcoat=0.8, r_map=TEX["mp_rough"], scale=1.0)
-mat_drum_ext = make_pbr_mat("DrumSteelExt", (0.20, 0.26, 0.34), metal=0.86, rough=0.38, clearcoat=0.55, diff=TEX["mp_diff"], r_map=TEX["mp_rough"], n_map=TEX["mp_nor"], scale=1.3)
-mat_drum_in = make_pbr_mat("DrumInnerWorn", (0.18, 0.19, 0.21), metal=0.72, rough=0.62, diff=TEX["rust_diff"], r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.8)
-mat_cut_rim = make_pbr_mat("CutRimBrickRed", (0.58, 0.11, 0.08), metal=0.12, rough=0.35, clearcoat=0.3)  # FIXED cutaway frame
-mat_blades = make_pbr_mat("BladesAmberMoving", (0.94, 0.60, 0.06), metal=0.88, rough=0.28, clearcoat=0.45, r_map=TEX["mp_rough"], n_map=TEX["mp_nor"], scale=2.2)  # MOVING helical blades
-mat_tire = make_pbr_mat("TireRubber", (0.045, 0.048, 0.052), metal=0.0, rough=0.82, n_map=TEX["asph_nor"], scale=3.0)
-mat_concrete = make_pbr_mat("WetConcrete", (0.36, 0.37, 0.35), metal=0.0, rough=0.42, clearcoat=0.28, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=2.4)
+# Materials — STRICT distinct color coding (fixed vs moving!), ZERO diamond-plate on smooth tubes/chutes!
+mat_asphalt = make_pbr_mat("Asphalt", (0.10, 0.11, 0.13), metal=0.0, rough=0.50, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=0.22)
+mat_chassis = make_pbr_mat("ChassisBlueSteel", (0.13, 0.18, 0.25), metal=0.62, rough=0.38, clearcoat=0.40, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.2)
+mat_chute = make_pbr_mat("ChuteGalvanized", (0.42, 0.46, 0.50), metal=0.86, rough=0.32, clearcoat=0.15, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.6)
+mat_drum_ext = make_pbr_mat("DrumSteelExt", (0.16, 0.22, 0.30), metal=0.82, rough=0.34, clearcoat=0.55, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.1)
+mat_drum_in = make_pbr_mat("DrumInnerWorn", (0.11, 0.12, 0.14), metal=0.84, rough=0.46, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=2.2)
+mat_cut_rim = make_pbr_mat("CutRimBrickRed", (0.26, 0.032, 0.025), metal=0.06, rough=0.54, clearcoat=0.0)  # FIXED cutaway frame (deep brick red under AgX)
+mat_blades = make_pbr_mat("BladesAmberMoving", (0.90, 0.54, 0.04), metal=0.82, rough=0.30, clearcoat=0.35, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.8)  # MOVING helical blades
+mat_tire = make_pbr_mat("TireRubber", (0.035, 0.038, 0.042), metal=0.0, rough=0.86, n_map=TEX["asph_nor"], scale=3.2)
+mat_concrete = make_pbr_mat("WetConcrete", (0.22, 0.23, 0.21), metal=0.0, rough=0.64, clearcoat=0.18, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=2.8)
+mat_gravel = make_pbr_mat("ConcreteGravel", (0.19, 0.19, 0.18), metal=0.0, rough=0.88, n_map=TEX["asph_nor"], scale=4.2)
+
+# Lower normal strength on painted steel so there is subtle machined realism, not coarse noise
+for m in (mat_chassis, mat_chute, mat_drum_ext, mat_drum_in, mat_blades):
+    for node in m.node_tree.nodes:
+        if node.type == "NORMAL_MAP":
+            node.inputs["Strength"].default_value = 0.16
+for m in (mat_concrete, mat_gravel):
+    for node in m.node_tree.nodes:
+        if node.type == "NORMAL_MAP":
+            node.inputs["Strength"].default_value = 0.90
 
 # Compute truck grounding and drum center
 orig_drum = D.objects.get("Drum")
@@ -160,7 +171,7 @@ for o in all_meshes:
         o.data.materials.append(mat_chassis)
     elif o.name == "Chute":
         o.data.materials.clear()
-        o.data.materials.append(mat_drum_ext)
+        o.data.materials.append(mat_chute)
     # Add clean smooth shading
     for p in o.data.polygons:
         p.use_smooth = True
@@ -176,11 +187,11 @@ print(f"DRUM BBOX min={d_min} max={d_max} center={drum_center} len={drum_len:.2f
 orig_drum.hide_render = True
 orig_drum.hide_viewport = True
 
-# Drum tilt: standard transit mixer ~14 deg upward toward rear discharge mouth
-TILT = math.radians(-14.0)
+# Drum tilt: standard transit mixer ~13.5 deg UPWARD toward rear discharge mouth (+Y)!
+TILT = math.radians(13.5)
 drum_pivot = D.objects.new("Hero_Drum_Pivot", None)
 S.collection.objects.link(drum_pivot)
-drum_pivot.location = (drum_center.x, drum_center.y, drum_center.z - 0.10)
+drum_pivot.location = (drum_center.x, drum_center.y, drum_center.z + 0.18)
 drum_pivot.rotation_euler = (TILT, 0.0, 0.0)
 
 
@@ -270,19 +281,18 @@ S.collection.objects.link(spin_pivot)
 spin_pivot.parent = drum_pivot
 
 
-def build_helical_blades(name, turns=2.35, blade_h=0.34, thick=0.042, steps=180):
+def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=200):
     bm = bmesh.new()
-    for start_ang in (0.0, math.pi):  # Double-helix ribbons welded to inner drum wall!
+    for start_ang in (0.0, math.pi):  # Double-helix crisp flat steel ribbons welded to inner drum wall!
         prev_ring = None
         for i in range(steps + 1):
             u = i / steps
-            s = -0.92 + 1.88 * u
+            s = -0.84 + 1.72 * u
             y = s * (drum_len * 0.5)
-            r_wall = drum_profile_r(s) - 0.06  # Flush slightly inside wall (no z-fighting)
-            r_inner = max(0.26, r_wall - blade_h)  # WIDE OPEN HOLLOW CENTER -> NO SHAFT!
+            r_wall = drum_profile_r(s) - 0.068  # Strictly inside outer shell, flush against inner wall
+            r_inner = max(0.30, r_wall - blade_h)  # WIDE OPEN HOLLOW CENTER -> NO SHAFT!
             a = start_ang + u * turns * 2.0 * math.pi
             dx, dz = math.cos(a), math.sin(a)
-            # Tangent offset for plate thickness along drum axis
             v0 = bm.verts.new((dx * r_wall, y - thick * 0.5, dz * r_wall))
             v1 = bm.verts.new((dx * r_inner, y - thick * 0.5, dz * r_inner))
             v2 = bm.verts.new((dx * r_inner, y + thick * 0.5, dz * r_inner))
@@ -292,8 +302,10 @@ def build_helical_blades(name, turns=2.35, blade_h=0.34, thick=0.042, steps=180)
                 for k in range(4):
                     nk = (k + 1) % 4
                     f = bm.faces.new((prev_ring[k], prev_ring[nk], ring[nk], ring[k]))
-                    f.smooth = True
+                    f.smooth = False  # Crisp machined flat steel plate edges (NO noodle shading!)
             prev_ring = ring
+        # End caps so blade ends are solid steel
+        bm.faces.new((prev_ring[0], prev_ring[1], prev_ring[2], prev_ring[3]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = D.meshes.new(name)
     bm.to_mesh(me)
@@ -307,39 +319,133 @@ def build_helical_blades(name, turns=2.35, blade_h=0.34, thick=0.042, steps=180)
 
 blades_obj = build_helical_blades("Hero_Spiral_Blades")
 
-# Subtle wet steel reinforcement hoops around exterior shell (visual detail!)
-for s_pos in (-0.55, 0.08, 0.62):
-    r_hoop = drum_profile_r(s_pos) + 0.02
-    bpy.ops.mesh.primitive_torus_add(
-        major_radius=r_hoop, minor_radius=0.042, major_segments=48, minor_segments=12,
-        location=(0, s_pos * drum_len * 0.5, 0), rotation=(math.pi * 0.5, 0, 0)
-    )
-    hoop = bpy.context.active_object
-    hoop.name = f"Drum_Hoop_{s_pos:.2f}"
-    hoop.data.materials.clear()
-    hoop.data.materials.append(mat_chassis)
-    hoop.parent = drum_pivot
-    for p in hoop.data.polygons:
-        p.use_smooth = True
+# Cutaway-matched exterior steel reinforcement arc hoops (NEVER cross the open window!)
+def build_arc_hoop(name, s_pos, minor_r=0.036, a_start_deg=65.0, a_end_deg=300.0, segs_a=44, segs_m=10):
+    bm = bmesh.new()
+    y_c = s_pos * drum_len * 0.5
+    R = drum_profile_r(s_pos) + 0.022
+    a0, a1 = math.radians(a_start_deg), math.radians(a_end_deg)
+    rings = []
+    for ia in range(segs_a + 1):
+        a = a0 + (a1 - a0) * (ia / segs_a)
+        ca, sa = math.cos(a), math.sin(a)
+        ring = []
+        for im in range(segs_m):
+            phi = 2.0 * math.pi * (im / segs_m)
+            rc = R + math.cos(phi) * minor_r
+            yy = y_c + math.sin(phi) * minor_r
+            ring.append(bm.verts.new((ca * rc, yy, sa * rc)))
+        rings.append(ring)
+    for ia in range(segs_a):
+        for im in range(segs_m):
+            nm = (im + 1) % segs_m
+            f = bm.faces.new((rings[ia][im], rings[ia+1][im], rings[ia+1][nm], rings[ia][nm]))
+            f.material_index = 0
+            f.smooth = True
+    f_cap0 = bm.faces.new(rings[0][::-1])
+    f_cap0.material_index = 1
+    f_cap1 = bm.faces.new(rings[-1])
+    f_cap1.material_index = 1
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = D.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    obj = D.objects.new(name, me)
+    obj.data.materials.append(mat_chassis)
+    obj.data.materials.append(mat_cut_rim)
+    S.collection.objects.link(obj)
+    obj.parent = drum_pivot
+    return obj
 
-# Tumbling concrete slurry chunks at bottom of hollow drum
+
+for s_pos in (-0.55, 0.08, 0.62):
+    build_arc_hoop(f"Drum_ArcHoop_{s_pos:.2f}", s_pos)
+
+# Contoured wet concrete slurry bed conforming strictly inside lower curved drum wall (NO giant plastic spheres!)
+def build_concrete_bed(name, ny=52, na=28):
+    bm = bmesh.new()
+    rng_b = random.Random(17)
+    s0, s1 = -0.82, 0.56
+    # Angled fill along lower interior arc (-138 deg to -52 deg, slight climb matching clockwise mixing!)
+    a0, a1 = math.radians(-140.0), math.radians(-48.0)
+    top_grid = []
+    bot_grid = []
+    for iy in range(ny + 1):
+        u = iy / ny
+        s = s0 + (s1 - s0) * u
+        y = s * drum_len * 0.5
+        r_wall = drum_profile_r(s) - 0.068
+        # Fill level tapers naturally down toward the open mouth
+        depth_fac = 0.28 + 0.16 * (1.0 - u)
+        t_row, b_row = [], []
+        for ia in range(na + 1):
+            v = ia / na
+            a = a0 + (a1 - a0) * v
+            # Organic slump ripples across the wet concrete surface
+            ripple = 0.032 * math.sin(u * 19.0 + v * 7.0) + 0.022 * math.cos(u * 11.0 - v * 12.0)
+            edge_fade = math.sin(v * math.pi)
+            end_fade = math.sin(u * math.pi) ** 0.35
+            z_top = math.sin(a0) * r_wall * 0.72 + (1.0 - edge_fade) * (-0.18) + ripple * edge_fade
+            # Blend from wall contact down into sculpted horizontal wet pool (tilted subtly!)
+            px = math.cos(a) * r_wall * 0.96
+            pz_bot = math.sin(a) * r_wall
+            pz_top = pz_bot + max(0.03, depth_fac * r_wall * (0.45 + 0.55 * edge_fade) * end_fade + ripple * edge_fade)
+            t_row.append(bm.verts.new((px, y, pz_top)))
+            b_row.append(bm.verts.new((px, y, pz_bot)))
+        top_grid.append(t_row)
+        bot_grid.append(b_row)
+    for iy in range(ny):
+        for ia in range(na):
+            ft = bm.faces.new((top_grid[iy][ia], top_grid[iy+1][ia], top_grid[iy+1][ia+1], top_grid[iy][ia+1]))
+            ft.smooth = True
+            fb = bm.faces.new((bot_grid[iy][ia], bot_grid[iy][ia+1], bot_grid[iy+1][ia+1], bot_grid[iy+1][ia]))
+            fb.smooth = True
+    for iy in range(ny):
+        bm.faces.new((top_grid[iy][0], bot_grid[iy][0], bot_grid[iy+1][0], top_grid[iy+1][0]))
+        bm.faces.new((top_grid[iy][na], top_grid[iy+1][na], bot_grid[iy+1][na], bot_grid[iy][na]))
+    for ia in range(na):
+        bm.faces.new((top_grid[0][ia], top_grid[0][ia+1], bot_grid[0][ia+1], bot_grid[0][ia]))
+        bm.faces.new((top_grid[ny][ia], bot_grid[ny][ia], bot_grid[ny][ia+1], top_grid[ny][ia+1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = D.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    obj = D.objects.new(name, me)
+    obj.data.materials.append(mat_concrete)
+    S.collection.objects.link(obj)
+    obj.parent = drum_pivot
+    return obj
+
+
+conc_bed = build_concrete_bed("Concrete_Slurry_Bed")
+conc_bed.location = (0.0, 0.0, 0.0)
+# Subtle slosh oscillation synced to blade charge/reverse direction
+conc_bed.rotation_mode = "XYZ"
+for fr, ang in ((0, 0.0), (54, 4.5), (108, 6.0), (120, 0.0), (TOTAL_FRAMES, -5.5)):
+    conc_bed.rotation_euler = (0.0, math.radians(ang), 0.0)
+    conc_bed.keyframe_insert("rotation_euler", frame=fr)
+
+# Tiny matte gravel/aggregate flecks resting along the wet concrete ridge (realistic scale 2-5 cm)
 rng = random.Random(42)
-conc_grp = D.objects.new("Concrete_Mass", None)
+conc_grp = D.objects.new("Concrete_Aggregate", None)
 S.collection.objects.link(conc_grp)
 conc_grp.parent = drum_pivot
-for k in range(32):
-    s = rng.uniform(-0.72, 0.45)
-    r_lim = max(0.28, drum_profile_r(s) - 0.36)
-    ang = rng.uniform(math.radians(-130), math.radians(-50))
-    px = math.cos(ang) * r_lim * rng.uniform(0.65, 1.0)
-    pz = math.sin(ang) * r_lim * rng.uniform(0.65, 1.0)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=rng.uniform(0.11, 0.22), location=(px, s * drum_len * 0.5, pz))
+for k in range(72):
+    s = rng.uniform(-0.76, 0.48)
+    u = (s + 0.82) / 1.38
+    r_wall = drum_profile_r(s) - 0.068
+    a = rng.uniform(math.radians(-128), math.radians(-58))
+    v = (a - math.radians(-140)) / math.radians(92)
+    edge_fade = max(0.0, math.sin(v * math.pi))
+    end_fade = max(0.0, math.sin(u * math.pi)) ** 0.35
+    px = math.cos(a) * r_wall * 0.94
+    pz = math.sin(a) * r_wall + (0.28 + 0.16 * (1.0 - u)) * r_wall * (0.45 + 0.55 * edge_fade) * end_fade + 0.012
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng.uniform(0.024, 0.058), location=(px, s * drum_len * 0.5, pz))
     bl = bpy.context.active_object
-    bl.scale = (rng.uniform(0.8, 1.4), rng.uniform(0.7, 1.3), rng.uniform(0.6, 1.1))
-    bl.data.materials.append(mat_concrete)
+    bl.scale = (rng.uniform(0.8, 1.4), rng.uniform(0.7, 1.3), rng.uniform(0.5, 0.9))
+    bl.rotation_euler = (rng.uniform(0, 3.1), rng.uniform(0, 3.1), rng.uniform(0, 3.1))
+    bl.data.materials.append(mat_gravel)
     bl.parent = conc_grp
-    for p in bl.data.polygons:
-        p.use_smooth = True
 
 # Animate blades spinning forward (charge/mix), pausing, reversing (discharge!)
 spin_pivot.rotation_mode = "XYZ"
@@ -358,19 +464,39 @@ floor = bpy.context.active_object
 floor.name = "Asphalt_Floor"
 floor.data.materials.append(mat_asphalt)
 
-# World HDRI attenuated (Mustard mood)
+# World HDRI attenuated for metal reflections + clean dark-slate studio background for camera rays!
 world = D.worlds.new("MustardWorld")
 S.world = world
 world.use_nodes = True
 wn = world.node_tree
 wn.nodes.clear()
 wout = wn.nodes.new("ShaderNodeOutputWorld")
-bg = wn.nodes.new("ShaderNodeBackground")
-bg.inputs["Strength"].default_value = 0.22
+bg_env = wn.nodes.new("ShaderNodeBackground")
+bg_env.inputs["Strength"].default_value = 0.26
 env = wn.nodes.new("ShaderNodeTexEnvironment")
 env.image = load_img(hdri_path, "Linear Rec.709")
-wn.links.new(env.outputs["Color"], bg.inputs["Color"])
-wn.links.new(bg.outputs["Background"], wout.inputs["Surface"])
+wn.links.new(env.outputs["Color"], bg_env.inputs["Color"])
+
+# Clean dark slate studio gradient matching 2D cards (#0D1117 -> #162231 horizon glow)
+bg_cam = wn.nodes.new("ShaderNodeBackground")
+bg_cam.inputs["Strength"].default_value = 1.0
+tc_w = wn.nodes.new("ShaderNodeTexCoord")
+sep = wn.nodes.new("ShaderNodeSeparateXYZ")
+ramp = wn.nodes.new("ShaderNodeValToRGB")
+ramp.color_ramp.elements[0].position = 0.0
+ramp.color_ramp.elements[0].color = (0.015, 0.022, 0.036, 1.0)
+ramp.color_ramp.elements[1].position = 0.35
+ramp.color_ramp.elements[1].color = (0.005, 0.008, 0.014, 1.0)
+wn.links.new(tc_w.outputs["Generated"], sep.inputs["Vector"])
+wn.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+wn.links.new(ramp.outputs["Color"], bg_cam.inputs["Color"])
+
+lp = wn.nodes.new("ShaderNodeLightPath")
+mix_bg = wn.nodes.new("ShaderNodeMixShader")
+wn.links.new(lp.outputs["Is Camera Ray"], mix_bg.inputs["Fac"])
+wn.links.new(bg_env.outputs["Background"], mix_bg.inputs[1])
+wn.links.new(bg_cam.outputs["Background"], mix_bg.inputs[2])
+wn.links.new(mix_bg.outputs["Shader"], wout.inputs["Surface"])
 
 # Thermal Contrast Lights (amber inside hollow drum + cool blue rim outside!)
 def add_area(name, loc, target, energy, color, size_x, size_y):
@@ -389,10 +515,11 @@ def add_area(name, loc, target, energy, color, size_x, size_y):
 
 
 dc = drum_pivot.location
-add_area("Warm_Interior_Front", (dc.x + 1.9, dc.y - 1.1, dc.z + 0.5), (dc.x - 0.3, dc.y - 0.6, dc.z), 310.0, (1.0, 0.72, 0.36), 1.6, 1.0)
-add_area("Warm_Interior_Rear", (dc.x + 1.8, dc.y + 1.4, dc.z + 0.7), (dc.x - 0.2, dc.y + 0.9, dc.z + 0.2), 260.0, (1.0, 0.68, 0.32), 1.5, 0.9)
-add_area("Cool_Rim_Back", (dc.x - 4.5, dc.y + 3.2, dc.z + 4.8), (dc.x, dc.y, dc.z), 420.0, (0.55, 0.76, 1.0), 4.0, 2.2)
-add_area("Soft_Key_Side", (dc.x + 6.5, dc.y + 3.5, dc.z + 3.2), (dc.x, dc.y - 0.3, dc.z - 0.4), 380.0, (0.86, 0.91, 1.0), 3.6, 2.4)
+add_area("Warm_Interior_Front", (dc.x + 1.15, dc.y - 1.05, dc.z + 0.55), (dc.x - 0.35, dc.y - 0.55, dc.z - 0.20), 210.0, (1.0, 0.72, 0.36), 1.4, 0.8)
+add_area("Warm_Interior_Rear", (dc.x + 1.10, dc.y + 1.15, dc.z + 0.75), (dc.x - 0.25, dc.y + 0.75, dc.z - 0.05), 185.0, (1.0, 0.68, 0.32), 1.3, 0.8)
+add_area("Cool_Rim_Back", (dc.x - 4.8, dc.y + 3.4, dc.z + 5.0), (dc.x, dc.y, dc.z), 480.0, (0.52, 0.76, 1.0), 4.2, 2.4)
+add_area("Soft_Key_Side", (dc.x + 7.2, dc.y + 3.8, dc.z + 3.4), (dc.x, dc.y - 0.2, dc.z - 0.4), 390.0, (0.86, 0.91, 1.0), 3.8, 2.6)
+add_area("Cab_Front_Fill", (dc.x + 4.2, dc.y - 5.6, dc.z + 1.8), (dc.x, dc.y - 2.6, 1.5), 220.0, (0.76, 0.85, 1.0), 2.8, 2.0)
 
 # Camera helper
 cam_data = D.cameras.new("Cam")
@@ -439,13 +566,13 @@ S.view_settings.exposure = 0.15
 
 if MODE == "previews7":
     views = [
-        ("wide", (dc.x + 8.8, dc.y + 4.8, 3.2), (dc.x, dc.y - 0.2, dc.z - 0.2), 38.0, 48),
-        ("eye_level", (dc.x + 7.2, dc.y + 2.8, 1.65), (dc.x, dc.y - 0.3, 1.5), 42.0, 48),
-        ("orbit_45", (dc.x + 5.8, dc.y - 4.4, 3.5), (dc.x, dc.y, dc.z), 42.0, 48),
-        ("closeup_material", (dc.x + 3.2, dc.y + 0.4, dc.z + 0.6), (dc.x - 0.1, dc.y - 0.1, dc.z + 0.0), 50.0, 48),
-        ("frame_start", (dc.x + 6.8, dc.y + 2.2, 2.7), (dc.x, dc.y, dc.z), 45.0, 0),
-        ("frame_mid", (dc.x + 6.2, dc.y + 1.6, 2.55), (dc.x, dc.y, dc.z), 47.0, 96),
-        ("frame_end", (dc.x + 6.6, dc.y + 2.6, 2.65), (dc.x, dc.y, dc.z), 45.0, 185),
+        ("wide", (dc.x + 12.6, dc.y + 6.0, 3.8), (dc.x, dc.y + 0.1, 1.9), 34.0, 48),
+        ("eye_level", (dc.x + 11.4, dc.y + 2.4, 2.0), (dc.x, dc.y + 0.0, 1.95), 35.0, 48),
+        ("orbit_45", (dc.x + 8.6, dc.y - 5.8, 4.2), (dc.x, dc.y + 0.1, dc.z + 0.0), 36.0, 48),
+        ("closeup_material", (dc.x + 4.3, dc.y + 0.4, dc.z + 0.5), (dc.x - 0.1, dc.y - 0.2, dc.z - 0.15), 44.0, 48),
+        ("frame_start", (dc.x + 9.2, dc.y + 2.8, 3.0), (dc.x, dc.y, dc.z + 0.0), 38.0, 0),
+        ("frame_mid", (dc.x + 8.6, dc.y + 2.2, 2.85), (dc.x, dc.y, dc.z + 0.0), 40.0, 96),
+        ("frame_end", (dc.x + 9.0, dc.y + 3.0, 2.95), (dc.x, dc.y, dc.z + 0.0), 38.0, 185),
     ]
     for vname, loc, tgt, lens, fr in views:
         S.frame_set(fr)
@@ -456,8 +583,8 @@ if MODE == "previews7":
 else:
     for fr in range(F_START, min(F_END, TOTAL_FRAMES)):
         u = fr / max(1, TOTAL_FRAMES - 1)
-        loc = (dc.x + 6.9 - 0.8 * math.sin(u * math.pi), dc.y + 2.4 - 1.0 * math.sin(u * math.pi), 2.72 - 0.2 * math.sin(u * math.pi))
-        aim_cam(loc, (dc.x, dc.y, dc.z + 0.05), 45.0 + 3.0 * math.sin(u * math.pi))
+        loc = (dc.x + 9.2 - 0.7 * math.sin(u * math.pi), dc.y + 2.8 - 0.8 * math.sin(u * math.pi), 3.0 - 0.18 * math.sin(u * math.pi))
+        aim_cam(loc, (dc.x, dc.y, dc.z + 0.0), 38.0 + 2.0 * math.sin(u * math.pi))
         S.frame_set(fr)
         S.render.filepath = os.path.join(OUT_DIR, f"f_{fr:04d}.png")
         bpy.ops.render.render(write_still=True)

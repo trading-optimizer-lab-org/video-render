@@ -1,0 +1,70 @@
+name: prod-assemble-mrf
+on:
+  workflow_dispatch:
+    inputs:
+      whisper:
+        description: 'Run faster-whisper SRT + match check'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build-mrf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (ffmpeg, node/playwright, whisper, numpy)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
+          pip install -q numpy faster-whisper
+          cd prod_nube
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium
+      - name: Pull MRF voiceover & script from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work_mrf/media/rendered_2d work_mrf/voz work_mrf/html2d work_mrf/out
+          gh release download prod-v3-v4-mrf -p "mrf_voz.tar" -p "mrf_guion_en.txt" -D work_mrf/dl
+          tar xf work_mrf/dl/mrf_voz.tar -C work_mrf/voz
+          cp work_mrf/dl/mrf_guion_en.txt work_mrf/guion_en.txt
+      - name: Render all 48 animated 2D shots (Playwright 1080p 24fps)
+        run: |
+          python3 prod_nube/build_mrf_2d.py --out-dir work_mrf/html2d
+          python3 - <<'PY'
+          import json, pathlib, subprocess, concurrent.futures
+          d = json.loads(pathlib.Path("work_mrf/voz/d.json").read_text(encoding="utf-8"))
+          htmls = sorted(pathlib.Path("work_mrf/html2d").glob("S*.html"))
+          def render_one(hp):
+              sid = hp.stem[1:]
+              dur = float(d[sid]["duration"]) + (0.28 if sid != "48" else 0.8)
+              out = f"work_mrf/media/rendered_2d/S{sid}.mp4"
+              subprocess.check_call(["node", "prod_nube/render_2d.mjs", "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"])
+              return sid
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+              res = list(ex.map(render_one, htmls))
+          print("Rendered MRF shots:", len(res))
+          PY
+      - name: Assemble MRF master 1080p -14 LUFS + QA + SRT
+        run: |
+          WFLAG=""
+          if [ "${{ inputs.whisper }}" = "true" ]; then WFLAG="--whisper"; fi
+          python3 prod_nube/assemble_master.py \
+            --guion work_mrf/guion_en.txt \
+            --voz-dir work_mrf/voz \
+            --media-dir work_mrf/media \
+            --out-dir work_mrf/out \
+            --theme mrf \
+            --out-name video_06_planta_reciclaje_final.mp4 \
+            $WFLAG
+      - name: Upload MRF master bundle to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf work_mrf/out/_shots work_mrf/out/_video_only.mp4 work_mrf/out/_mix_raw.wav work_mrf/out/audio_final_14lufs.wav
+          tar cf mrf_final_bundle.tar -C work_mrf/out .
+          ls -lh mrf_final_bundle.tar
+          gh release upload prod-v3-v4-mrf mrf_final_bundle.tar --clobber

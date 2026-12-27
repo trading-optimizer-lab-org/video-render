@@ -1,0 +1,99 @@
+name: grua-v1
+on:
+  workflow_dispatch:
+    inputs:
+      mode: {description: 'preview o full', default: 'preview'}
+      res: {description: 'Resolucion WxH', default: '960x540'}
+      spp: {description: 'Samples Cycles', default: '28'}
+      ath: {description: 'Adaptive threshold', default: '0.04'}
+      tlim: {description: 'Time limit por fotograma (s)', default: '45'}
+      mblur: {description: 'Motion blur 1/0', default: '1'}
+      frames: {description: 'Fotogramas para preview', default: '48,144,240'}
+permissions:
+  contents: read
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  preview:
+    if: ${{ inputs.mode == 'preview' }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render preview grua_v1
+        env:
+          MODE: preview
+          RES: ${{ inputs.res }}
+          SPP: ${{ inputs.spp }}
+          ATH: ${{ inputs.ath }}
+          TLIM: ${{ inputs.tlim }}
+          MBLUR: ${{ inputs.mblur }}
+          FRAMES: ${{ inputs.frames }}
+          OUT: salida_grua
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P grua_v1/escena_grua.py 2>&1 | grep -E '^(PREV|CRANE|DL|FALLO)|rror|Traceback'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grua-v1-preview
+          path: salida_grua
+          retention-days: 3
+
+  full:
+    if: ${{ inputs.mode == 'full' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        rango:
+          - '0:18'
+          - '18:36'
+          - '36:54'
+          - '54:72'
+          - '72:90'
+          - '90:108'
+          - '108:126'
+          - '126:144'
+          - '144:162'
+          - '162:180'
+          - '180:198'
+          - '198:216'
+          - '216:234'
+          - '234:252'
+          - '252:270'
+          - '270:288'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render tramo grua_v1
+        env:
+          MODE: full
+          RANGE: ${{ matrix.rango }}
+          RES: ${{ inputs.res }}
+          SPP: ${{ inputs.spp }}
+          ATH: ${{ inputs.ath }}
+          TLIM: ${{ inputs.tlim }}
+          MBLUR: ${{ inputs.mblur }}
+          OUT: salida_grua
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P grua_v1/escena_grua.py 2>&1 | grep -E '^(FRAME|CRANE|DL|FALLO)|rror|Traceback'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grua-v1-${{ strategy.job-index }}
+          path: salida_grua
+          retention-days: 3
+          compression-level: 0

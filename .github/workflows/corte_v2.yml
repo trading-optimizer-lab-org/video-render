@@ -1,0 +1,98 @@
+name: corte-v2
+on:
+  workflow_dispatch:
+    inputs:
+      mode: {description: 'preview o full', default: 'preview'}
+      res: {description: 'Resolucion WxH', default: '960x540'}
+      spp: {description: 'Samples Cycles', default: '28'}
+      ath: {description: 'Adaptive threshold', default: '0.04'}
+      tlim: {description: 'Time limit por fotograma (s)', default: '45'}
+      frames: {description: 'Fotogramas para preview', default: '0,96,185'}
+permissions:
+  contents: read
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  preview:
+    if: ${{ inputs.mode == 'preview' }}
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render preview
+        env:
+          MODE: preview
+          RES: ${{ inputs.res }}
+          SPP: ${{ inputs.spp }}
+          ATH: ${{ inputs.ath }}
+          TLIM: ${{ inputs.tlim }}
+          FRAMES: ${{ inputs.frames }}
+          OUT: salida_v2
+          SOMBRAS: m8
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P corte_v2/escena_v2.py 2>&1 | grep -E '^(PREV|MEJORA|BASURA|FALLO)|rror|Traceback'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corte-v2-preview
+          path: salida_v2
+          retention-days: 3
+
+  full:
+    if: ${{ inputs.mode == 'full' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        rango:
+          - '0:12'
+          - '12:24'
+          - '24:36'
+          - '36:48'
+          - '48:60'
+          - '60:72'
+          - '72:84'
+          - '84:96'
+          - '96:108'
+          - '108:120'
+          - '120:132'
+          - '132:144'
+          - '144:156'
+          - '156:168'
+          - '168:180'
+          - '180:192'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blender
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render tramo
+        env:
+          MODE: full
+          RANGE: ${{ matrix.rango }}
+          RES: ${{ inputs.res }}
+          SPP: ${{ inputs.spp }}
+          ATH: ${{ inputs.ath }}
+          TLIM: ${{ inputs.tlim }}
+          OUT: salida_v2
+          SOMBRAS: m8
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P corte_v2/escena_v2.py 2>&1 | grep -E '^(FRAME|MEJORA|BASURA|FALLO)|rror|Traceback'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corte-v2-${{ strategy.job-index }}
+          path: salida_v2
+          retention-days: 3
+          compression-level: 0

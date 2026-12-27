@@ -1,0 +1,72 @@
+name: prod-assemble-v4
+on:
+  workflow_dispatch:
+    inputs:
+      whisper:
+        description: 'Run faster-whisper SRT + match check'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build-v4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (ffmpeg, node/playwright, whisper, numpy)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-inter fonts-dejavu-core >/dev/null
+          pip install -q numpy faster-whisper
+          cd prod_nube
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium
+      - name: Pull V4 clean clips, voiceover & script from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work_v4/media/flow work_v4/media/rendered_2d work_v4/voz work_v4/html2d work_v4/out
+          gh release download prod-v3-v4-mrf -p "v4_flow_clean.tar" -p "v4_voz.tar" -p "v4_guion_en.txt" -D work_v4/dl
+          tar xf work_v4/dl/v4_flow_clean.tar -C work_v4/media/flow
+          tar xf work_v4/dl/v4_voz.tar -C work_v4/voz
+          cp work_v4/dl/v4_guion_en.txt work_v4/guion_en.txt
+          ls work_v4/media/flow | wc -l
+          ls work_v4/voz | wc -l
+      - name: Render 22 bespoke animated 2D shots (Playwright 1080p 24fps)
+        run: |
+          python3 prod_nube/build_v4_2d.py --out-dir work_v4/html2d
+          python3 - <<'PY'
+          import json, pathlib, subprocess, concurrent.futures
+          d = json.loads(pathlib.Path("work_v4/voz/d.json").read_text(encoding="utf-8"))
+          htmls = sorted(pathlib.Path("work_v4/html2d").glob("S*.html"))
+          def render_one(hp):
+              sid = hp.stem[1:]
+              dur = float(d[sid]["duration"]) + (0.28 if sid != "72" else 0.8)
+              out = f"work_v4/media/rendered_2d/S{sid}.mp4"
+              subprocess.check_call(["node", "prod_nube/render_2d.mjs", "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"])
+              return sid
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+              res = list(ex.map(render_one, htmls))
+          print("Rendered 2D shots:", len(res), res)
+          PY
+      - name: Assemble master 1080p -14 LUFS + QA + SRT
+        run: |
+          WFLAG=""
+          if [ "${{ inputs.whisper }}" = "true" ]; then WFLAG="--whisper"; fi
+          python3 prod_nube/assemble_master.py \
+            --guion work_v4/guion_en.txt \
+            --voz-dir work_v4/voz \
+            --media-dir work_v4/media \
+            --out-dir work_v4/out \
+            --theme v4 \
+            --out-name video_04_camion_bomba_final.mp4 \
+            $WFLAG
+      - name: Upload V4 master bundle to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf work_v4/out/_shots work_v4/out/_video_only.mp4 work_v4/out/_mix_raw.wav work_v4/out/audio_final_14lufs.wav
+          tar cf v4_final_bundle.tar -C work_v4/out .
+          ls -lh v4_final_bundle.tar
+          gh release upload prod-v3-v4-mrf v4_final_bundle.tar --clobber

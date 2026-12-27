@@ -1,0 +1,89 @@
+name: prod-v3-mixer-3d
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'previews7, animatic o full'
+        default: 'previews7'
+      res:
+        description: 'WxH'
+        default: '640x360'
+      spp:
+        description: 'Cycles samples'
+        default: '28'
+permissions:
+  contents: write
+env:
+  B: https://download.blender.org/release/Blender5.3
+jobs:
+  previews7:
+    if: ${{ inputs.mode == 'previews7' }}
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 5.3.1 Mac ARM64
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "$B/blender-5.3.1-macos-arm64.dmg"
+          curl -fsSL --retry 3 "$B/blender-5.3.1.sha256" | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render 7 blind-review previews
+        run: |
+          mkdir -p out_v3_prev
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 \
+            -P prod_nube/escena_v3_mixer.py -- previews7 out_v3_prev "${{ inputs.res }}" "${{ inputs.spp }}" 2>&1 | grep -E "PREVIEW|DL |DRUM|rror"
+          tar cf v3_previews7.tar -C out_v3_prev .
+          gh release upload prod-v3-v4-mrf v3_previews7.tar --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  render16:
+    if: ${{ inputs.mode != 'previews7' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        idx: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 5.3.1 Mac ARM64
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "$B/blender-5.3.1-macos-arm64.dmg"
+          curl -fsSL --retry 3 "$B/blender-5.3.1.sha256" | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - name: Render chunk
+        run: |
+          START=$(( ${{ matrix.idx }} * 12 ))
+          END=$(( START + 12 ))
+          mkdir -p "chunk_${{ matrix.idx }}"
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 \
+            -P prod_nube/escena_v3_mixer.py -- range "chunk_${{ matrix.idx }}" "${{ inputs.res }}" "${{ inputs.spp }}" "$START" "$END" 2>&1 | grep -E "^F |rror"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-3d-${{ inputs.mode }}-${{ matrix.idx }}
+          path: chunk_${{ matrix.idx }}
+          retention-days: 2
+          compression-level: 0
+
+  stitch:
+    needs: render16
+    if: ${{ inputs.mode != 'previews7' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download chunks & encode H.264 24fps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p all_frames
+          gh run download "${{ github.run_id }}" -D dl_chunks
+          find dl_chunks -name 'f_*.png' -exec mv {} all_frames/ \;
+          ls all_frames/f_*.png | wc -l
+          ffmpeg -y -v error -framerate 24 -i all_frames/f_%04d.png \
+            -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart \
+            "v3_mixer_3d_${{ inputs.mode }}.mp4"
+          gh release upload prod-v3-v4-mrf "v3_mixer_3d_${{ inputs.mode }}.mp4" --clobber

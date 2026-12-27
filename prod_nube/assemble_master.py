@@ -1,4 +1,4 @@
-/* Universal master video assembler for Open Machinery (100% Linux GitHub Actions).
+"""Universal master video assembler for Open Machinery (100% Linux GitHub Actions).
  * - ZERO in-video AI labels (hard owner decision dec-6040b57a35bf).
  * - Syncs every shot EXACTLY to real Fish Audio s3-pro (Adrian) MP3 durations (+natural breath pause).
  * - Uniform 1920x1080 24fps H.264 High, yuv420p, lanczos upscale for 720p Flow clips + subtle grade.
@@ -6,7 +6,7 @@
  * - 2-pass loudnorm to exact -14.0 LUFS, TP <= -1.2 dBTP.
  * - Generates exact post-TTS capitulos.txt, faster-whisper SRT (optional flag), black/freeze/ebur128 QA JSON,
  *   and 2-second contact sheet JPEG for blind critic inspection.
- */
+ """
 from __future__ import annotations
 import argparse, json, math, os, pathlib, re, subprocess, sys, wave
 import numpy as np
@@ -15,7 +15,7 @@ SR = 48000
 FPS = 24
 W, H = 1920, 1080
 PAUSE_SEC = 0.28
-RE_SHOT = re.compile(r"^#\s*\[SHOT\s+([0-9A-Z]+)\s*\|\s*(\d+):(\d+)\s*-\s*(\d+):(\d+)\s*\|\s*([^|\]]+?)\s*\|\s*([^\]]+)\]")
+RE_SHOT = re.compile(r"^#\s*\[SHOT\s+([0-9A-Z]+)\s*\|\s*(\d+):(\d+)\s*-\s*(\d+):(\d+)\s*\|\s*([^|\]]+?)\s*\|\s*([^\]]+)\](.*)$")
 
 
 def run(cmd: list[str], check: bool = True, capture: bool = False):
@@ -36,7 +36,7 @@ def parse_script_shots(guion: pathlib.Path) -> list[dict]:
         m = RE_SHOT.match(raw.strip())
         if not m:
             continue
-        sid, m1, s1, m2, s2, mode, asset = m.groups()
+        sid, m1, s1, m2, s2, mode, asset, tail = m.groups()
         t0, t1 = int(m1) * 60 + int(s1), int(m2) * 60 + int(s2)
         shots.append({
             "id": sid.strip(),
@@ -44,7 +44,7 @@ def parse_script_shots(guion: pathlib.Path) -> list[dict]:
             "t1_plan": t1,
             "dur_plan": max(1.0, float(t1 - t0)),
             "mode": mode.strip(),
-            "asset_raw": asset.strip(),
+            "asset_raw": (asset.strip() + " " + tail.strip()).strip(),
             "asset_tok": asset.strip().split()[0].strip(",;"),
         })
     return shots
@@ -127,7 +127,7 @@ def build_subtle_foley_bed(timeline: list[dict], total_sec: float, theme: str, s
     return L, R
 
 
-def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float, flags: dict, grade: bool = True) -> None:
+def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float, flags: dict, grade: bool = True, overlay_png: pathlib.Path | None = None) -> None:
     src_dur = ffprobe_dur(src)
     ss = min(flags["ss"], max(0.0, src_dur - 0.5))
     avail = src_dur - ss
@@ -164,15 +164,28 @@ def render_flow_clip(src: pathlib.Path, out_mp4: pathlib.Path, target_dur: float
         cmd += ["-stream_loop", "-1"]
     if ss > 0:
         cmd += ["-ss", f"{ss:.3f}"]
-    cmd += [
-        "-i", str(src),
-        "-t", f"{target_dur:.4f}",
-        "-an",
-        "-vf", ",".join(vf_parts),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-        "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-        str(out_mp4),
-    ]
+    cmd += ["-i", str(src)]
+    if overlay_png and overlay_png.exists():
+        cmd += ["-i", str(overlay_png)]
+        vf_chain = ",".join(vf_parts)
+        cmd += [
+            "-t", f"{target_dur:.4f}",
+            "-an",
+            "-filter_complex", f"[0:v]{vf_chain}[bg];[bg][1:v]overlay=0:0:format=auto[vout]",
+            "-map", "[vout]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(out_mp4),
+        ]
+    else:
+        cmd += [
+            "-t", f"{target_dur:.4f}",
+            "-an",
+            "-vf", ",".join(vf_parts),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-r", str(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(out_mp4),
+        ]
     run(cmd)
 
 
@@ -286,7 +299,8 @@ def main() -> int:
             continue
         is_flow = "FLOW" in mode or "STOCK" in mode
         flags = load_trim_flags(item["asset_raw"]) if is_flow else {"ss": 0.0, "max_dur": None, "crop_bottom_pct": 0.0, "crop_all_pct": 0.0}
-        render_flow_clip(src, out_shot, item["dur"], flags, grade=is_flow)
+        ov_png = media_dir / "overlays_2d" / f"S{sid}.png"
+        render_flow_clip(src, out_shot, item["dur"], flags, grade=is_flow, overlay_png=ov_png if ov_png.exists() else None)
         concat_lines.append(f"file '{out_shot.resolve()}'")
         if i % 15 == 0 or i == len(timeline):
             print(f"  Video {i}/{len(timeline)} ready", flush=True)

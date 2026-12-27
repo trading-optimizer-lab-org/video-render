@@ -137,17 +137,22 @@ mat_chassis = make_pbr_mat("ChassisBlueSteel", (0.13, 0.18, 0.25), metal=0.62, r
 mat_chute = make_pbr_mat("ChuteGalvanized", (0.42, 0.46, 0.50), metal=0.86, rough=0.32, clearcoat=0.15, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.6)
 mat_drum_ext = make_pbr_mat("DrumSteelExt", (0.16, 0.22, 0.30), metal=0.82, rough=0.34, clearcoat=0.55, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.1)
 mat_drum_in = make_pbr_mat("DrumInnerWorn", (0.11, 0.12, 0.14), metal=0.84, rough=0.46, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=2.2)
-mat_cut_rim = make_pbr_mat("CutRimBrickRed", (0.26, 0.032, 0.025), metal=0.06, rough=0.54, clearcoat=0.0)  # FIXED cutaway frame (deep brick red under AgX)
-mat_blades = make_pbr_mat("BladesAmberMoving", (0.90, 0.54, 0.04), metal=0.82, rough=0.30, clearcoat=0.35, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.8)  # MOVING helical blades
-mat_tire = make_pbr_mat("TireRubber", (0.035, 0.038, 0.042), metal=0.0, rough=0.86, n_map=TEX["asph_nor"], scale=3.2)
-mat_concrete = make_pbr_mat("WetConcrete", (0.22, 0.23, 0.21), metal=0.0, rough=0.64, clearcoat=0.18, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=2.8)
-mat_gravel = make_pbr_mat("ConcreteGravel", (0.19, 0.19, 0.18), metal=0.0, rough=0.88, n_map=TEX["asph_nor"], scale=4.2)
+mat_cut_rim = make_pbr_mat("CutRimBrickRed", (0.17, 0.020, 0.016), metal=0.04, rough=0.64, clearcoat=0.0)  # FIXED cutaway frame (deep saturated brick red under AgX)
+mat_blades = make_pbr_mat("BladesAmberMoving", (0.86, 0.49, 0.045), metal=0.76, rough=0.36, clearcoat=0.18)  # MOVING clean satin amber blades (ZERO stretched striations)
+mat_wheel_rim = make_pbr_mat("WheelRimBrushed", (0.48, 0.52, 0.56), metal=0.90, rough=0.28, clearcoat=0.2)
+mat_tire = make_pbr_mat("TireRubber", (0.048, 0.052, 0.056), metal=0.0, rough=0.84, n_map=TEX["asph_nor"], scale=3.2)
+mat_concrete = make_pbr_mat("WetConcrete", (0.17, 0.18, 0.17), metal=0.0, rough=0.70, clearcoat=0.12, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=3.0)
+mat_gravel = make_pbr_mat("ConcreteGravel", (0.16, 0.16, 0.15), metal=0.0, rough=0.90, n_map=TEX["asph_nor"], scale=4.2)
 
 # Lower normal strength on painted steel so there is subtle machined realism, not coarse noise
-for m in (mat_chassis, mat_chute, mat_drum_ext, mat_drum_in, mat_blades):
+for m in (mat_chassis, mat_chute, mat_drum_ext, mat_drum_in):
     for node in m.node_tree.nodes:
         if node.type == "NORMAL_MAP":
             node.inputs["Strength"].default_value = 0.16
+# Reduce specular washout on brick-red rim so it stays deeply saturated under interior lights
+for node in mat_cut_rim.node_tree.nodes:
+    if node.type == "BSDF_PRINCIPLED" and "Specular IOR Level" in node.inputs:
+        node.inputs["Specular IOR Level"].default_value = 0.22
 for m in (mat_concrete, mat_gravel):
     for node in m.node_tree.nodes:
         if node.type == "NORMAL_MAP":
@@ -161,11 +166,33 @@ for r in [o for o in D.objects if o.parent is None]:
     r.location.z -= g_min_z
 bpy.context.view_layer.update()
 
-# Upgrade original truck materials & bevel subtle edges
+# Upgrade original truck materials, smooth shading & add brushed-steel wheel hubs + lug nuts!
 for o in all_meshes:
     if o.name.startswith("Wheel"):
         o.data.materials.clear()
         o.data.materials.append(mat_tire)
+        wmin, wmax = world_bbox(o)
+        wc = (wmin + wmax) * 0.5
+        wr = (wmax.z - wmin.z) * 0.5
+        # Add outward steel rim disc + center hub + 8 lug nuts on camera-facing (+X) wheels
+        if wc.x > 0.0:
+            x_face = wmax.x + 0.008
+            bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=wr * 0.54, depth=0.045, location=(x_face, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
+            rim = bpy.context.active_object
+            rim.name = f"{o.name}_Rim"
+            rim.data.materials.append(mat_wheel_rim)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=wr * 0.21, depth=0.095, location=(x_face + 0.025, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
+            hub = bpy.context.active_object
+            hub.name = f"{o.name}_Hub"
+            hub.data.materials.append(mat_chassis)
+            for li in range(8):
+                la = 2.0 * math.pi * li / 8.0
+                ly = wc.y + math.cos(la) * wr * 0.36
+                lz = wc.z + math.sin(la) * wr * 0.36
+                bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.024, depth=0.04, location=(x_face + 0.028, ly, lz), rotation=(0, math.pi * 0.5, 0))
+                nut = bpy.context.active_object
+                nut.name = f"{o.name}_Lug{li}"
+                nut.data.materials.append(mat_wheel_rim)
     elif o.name == "Mixer_Truck":
         o.data.materials.clear()
         o.data.materials.append(mat_chassis)
@@ -287,9 +314,9 @@ def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=200)
         prev_ring = None
         for i in range(steps + 1):
             u = i / steps
-            s = -0.84 + 1.72 * u
+            s = -0.82 + 1.56 * u  # Terminates cleanly inside rear mouth (zero leak beneath hopper/chute!)
             y = s * (drum_len * 0.5)
-            r_wall = drum_profile_r(s) - 0.068  # Strictly inside outer shell, flush against inner wall
+            r_wall = drum_profile_r(s) - 0.088  # Strictly inside inner shell radius so red cut rim stays unbroken!
             r_inner = max(0.30, r_wall - blade_h)  # WIDE OPEN HOLLOW CENTER -> NO SHAFT!
             a = start_ang + u * turns * 2.0 * math.pi
             dx, dz = math.cos(a), math.sin(a)
@@ -318,6 +345,37 @@ def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=200)
 
 
 blades_obj = build_helical_blades("Hero_Spiral_Blades")
+
+# Apply live Animagraffs cutaway clip shader to moving blades so they NEVER cross the open front window or brick-red rim!
+nt_b = mat_blades.node_tree
+out_b = next(n for n in nt_b.nodes if n.type == "OUTPUT_MATERIAL")
+bsdf_b = next(n for n in nt_b.nodes if n.type == "BSDF_PRINCIPLED")
+tc_b = nt_b.nodes.new("ShaderNodeTexCoord")
+tc_b.object = shell_obj  # Fixed drum shell local coords: cutaway open window is angle in [-60 deg, +65 deg]
+sep_b = nt_b.nodes.new("ShaderNodeSeparateXYZ")
+nt_b.links.new(tc_b.outputs["Object"], sep_b.inputs["Vector"])
+atan_b = nt_b.nodes.new("ShaderNodeMath")
+atan_b.operation = "ARCTAN2"
+nt_b.links.new(sep_b.outputs["Z"], atan_b.inputs[0])
+nt_b.links.new(sep_b.outputs["X"], atan_b.inputs[1])
+gt_b = nt_b.nodes.new("ShaderNodeMath")
+gt_b.operation = "GREATER_THAN"
+gt_b.inputs[1].default_value = math.radians(-58.0)
+lt_b = nt_b.nodes.new("ShaderNodeMath")
+lt_b.operation = "LESS_THAN"
+lt_b.inputs[1].default_value = math.radians(63.0)
+and_b = nt_b.nodes.new("ShaderNodeMath")
+and_b.operation = "MULTIPLY"
+nt_b.links.new(atan_b.outputs["Value"], gt_b.inputs[0])
+nt_b.links.new(atan_b.outputs["Value"], lt_b.inputs[0])
+nt_b.links.new(gt_b.outputs["Value"], and_b.inputs[0])
+nt_b.links.new(lt_b.outputs["Value"], and_b.inputs[1])
+transp_b = nt_b.nodes.new("ShaderNodeBsdfTransparent")
+mix_cut = nt_b.nodes.new("ShaderNodeMixShader")
+nt_b.links.new(and_b.outputs["Value"], mix_cut.inputs["Fac"])
+nt_b.links.new(bsdf_b.outputs["BSDF"], mix_cut.inputs[1])
+nt_b.links.new(transp_b.outputs["BSDF"], mix_cut.inputs[2])
+nt_b.links.new(mix_cut.outputs["Shader"], out_b.inputs["Surface"])
 
 # Cutaway-matched exterior steel reinforcement arc hoops (NEVER cross the open window!)
 def build_arc_hoop(name, s_pos, minor_r=0.036, a_start_deg=65.0, a_end_deg=300.0, segs_a=44, segs_m=10):
@@ -425,11 +483,11 @@ for fr, ang in ((0, 0.0), (54, 4.5), (108, 6.0), (120, 0.0), (TOTAL_FRAMES, -5.5
     conc_bed.rotation_euler = (0.0, math.radians(ang), 0.0)
     conc_bed.keyframe_insert("rotation_euler", frame=fr)
 
-# Tiny matte gravel/aggregate flecks resting along the wet concrete ridge (realistic scale 2-5 cm)
+# Tiny matte gravel/aggregate flecks parented DIRECTLY to conc_bed so they stay glued across every frame!
 rng = random.Random(42)
 conc_grp = D.objects.new("Concrete_Aggregate", None)
 S.collection.objects.link(conc_grp)
-conc_grp.parent = drum_pivot
+conc_grp.parent = conc_bed
 for k in range(72):
     s = rng.uniform(-0.76, 0.48)
     u = (s + 0.82) / 1.38
@@ -458,11 +516,32 @@ spin_pivot.keyframe_insert("rotation_euler", frame=120)
 spin_pivot.rotation_euler = (0.0, math.radians(360.0 * 0.15), 0.0)
 spin_pivot.keyframe_insert("rotation_euler", frame=TOTAL_FRAMES)
 
-# Dark satin asphalt studio floor (no distracting toy buildings!)
-bpy.ops.mesh.primitive_plane_add(size=80.0, location=(0, 0, 0))
-floor = bpy.context.active_object
-floor.name = "Asphalt_Floor"
+# Curved dark-slate studio cyclorama sweep (eliminates hard horizon cut!)
+bm_cyc = bmesh.new()
+cyc_pts = []
+# Flat floor from +X=+26 down to -X=-8, then smooth quarter-circle curve rising to z=22 behind truck (-X)
+for k in range(10):
+    x = 26.0 - k * 3.4
+    cyc_pts.append((x, 0.0))
+for k in range(1, 18):
+    ang = (k / 17.0) * (math.pi * 0.5)
+    x = -8.0 - math.sin(ang) * 9.0
+    z = (1.0 - math.cos(ang)) * 9.0
+    cyc_pts.append((x, z))
+cyc_pts.append((-17.0, 26.0))
+rows = []
+for x, z in cyc_pts:
+    rows.append([bm_cyc.verts.new((x, -38.0, z)), bm_cyc.verts.new((x, 38.0, z))])
+for i in range(len(rows) - 1):
+    f = bm_cyc.faces.new((rows[i][0], rows[i+1][0], rows[i+1][1], rows[i][1]))
+    f.smooth = True
+bmesh.ops.recalc_face_normals(bm_cyc, faces=bm_cyc.faces)
+me_cyc = D.meshes.new("Studio_Cyclorama")
+bm_cyc.to_mesh(me_cyc)
+bm_cyc.free()
+floor = D.objects.new("Studio_Cyclorama", me_cyc)
 floor.data.materials.append(mat_asphalt)
+S.collection.objects.link(floor)
 
 # World HDRI attenuated for metal reflections + clean dark-slate studio background for camera rays!
 world = D.worlds.new("MustardWorld")
@@ -515,11 +594,12 @@ def add_area(name, loc, target, energy, color, size_x, size_y):
 
 
 dc = drum_pivot.location
-add_area("Warm_Interior_Front", (dc.x + 1.15, dc.y - 1.05, dc.z + 0.55), (dc.x - 0.35, dc.y - 0.55, dc.z - 0.20), 210.0, (1.0, 0.72, 0.36), 1.4, 0.8)
-add_area("Warm_Interior_Rear", (dc.x + 1.10, dc.y + 1.15, dc.z + 0.75), (dc.x - 0.25, dc.y + 0.75, dc.z - 0.05), 185.0, (1.0, 0.68, 0.32), 1.3, 0.8)
+add_area("Warm_Interior_Front", (dc.x + 1.10, dc.y - 1.00, dc.z + 0.52), (dc.x - 0.35, dc.y - 0.55, dc.z - 0.22), 165.0, (1.0, 0.72, 0.36), 1.4, 0.8)
+add_area("Warm_Interior_Rear", (dc.x + 1.05, dc.y + 1.10, dc.z + 0.70), (dc.x - 0.25, dc.y + 0.70, dc.z - 0.08), 145.0, (1.0, 0.68, 0.32), 1.3, 0.8)
 add_area("Cool_Rim_Back", (dc.x - 4.8, dc.y + 3.4, dc.z + 5.0), (dc.x, dc.y, dc.z), 480.0, (0.52, 0.76, 1.0), 4.2, 2.4)
-add_area("Soft_Key_Side", (dc.x + 7.2, dc.y + 3.8, dc.z + 3.4), (dc.x, dc.y - 0.2, dc.z - 0.4), 390.0, (0.86, 0.91, 1.0), 3.8, 2.6)
-add_area("Cab_Front_Fill", (dc.x + 4.2, dc.y - 5.6, dc.z + 1.8), (dc.x, dc.y - 2.6, 1.5), 220.0, (0.76, 0.85, 1.0), 2.8, 2.0)
+add_area("Soft_Key_Side", (dc.x + 7.2, dc.y + 3.8, dc.z + 3.4), (dc.x, dc.y - 0.2, dc.z - 0.4), 410.0, (0.86, 0.91, 1.0), 3.8, 2.6)
+add_area("Cab_Front_Fill", (dc.x + 4.8, dc.y - 6.0, dc.z + 1.7), (dc.x, dc.y - 2.6, 1.3), 260.0, (0.76, 0.85, 1.0), 3.2, 2.0)
+add_area("Lower_Tire_Fill", (dc.x + 8.5, dc.y + 0.5, 0.9), (dc.x, dc.y, 0.6), 180.0, (0.72, 0.82, 0.96), 4.5, 1.2)
 
 # Camera helper
 cam_data = D.cameras.new("Cam")
@@ -566,13 +646,13 @@ S.view_settings.exposure = 0.15
 
 if MODE == "previews7":
     views = [
-        ("wide", (dc.x + 12.6, dc.y + 6.0, 3.8), (dc.x, dc.y + 0.1, 1.9), 34.0, 48),
-        ("eye_level", (dc.x + 11.4, dc.y + 2.4, 2.0), (dc.x, dc.y + 0.0, 1.95), 35.0, 48),
-        ("orbit_45", (dc.x + 8.6, dc.y - 5.8, 4.2), (dc.x, dc.y + 0.1, dc.z + 0.0), 36.0, 48),
-        ("closeup_material", (dc.x + 4.3, dc.y + 0.4, dc.z + 0.5), (dc.x - 0.1, dc.y - 0.2, dc.z - 0.15), 44.0, 48),
-        ("frame_start", (dc.x + 9.2, dc.y + 2.8, 3.0), (dc.x, dc.y, dc.z + 0.0), 38.0, 0),
-        ("frame_mid", (dc.x + 8.6, dc.y + 2.2, 2.85), (dc.x, dc.y, dc.z + 0.0), 40.0, 96),
-        ("frame_end", (dc.x + 9.0, dc.y + 3.0, 2.95), (dc.x, dc.y, dc.z + 0.0), 38.0, 185),
+        ("wide", (dc.x + 12.8, dc.y + 6.0, 3.8), (dc.x, dc.y + 0.1, 1.9), 34.0, 48),
+        ("eye_level", (dc.x + 11.8, dc.y + 2.2, 2.0), (dc.x, dc.y + 0.1, 1.95), 35.0, 48),
+        ("orbit_45", (dc.x + 10.6, dc.y - 6.8, 4.4), (dc.x, dc.y + 0.0, 1.95), 34.0, 48),
+        ("closeup_material", (dc.x + 4.6, dc.y + 0.3, dc.z + 0.45), (dc.x - 0.1, dc.y - 0.2, dc.z - 0.15), 42.0, 48),
+        ("frame_start", (dc.x + 11.8, dc.y + 3.6, 3.2), (dc.x, dc.y + 0.1, 1.9), 35.0, 0),
+        ("frame_mid", (dc.x + 11.2, dc.y + 2.6, 3.0), (dc.x, dc.y + 0.1, 1.9), 36.0, 96),
+        ("frame_end", (dc.x + 11.6, dc.y + 3.2, 3.1), (dc.x, dc.y + 0.1, 1.9), 35.0, 185),
     ]
     for vname, loc, tgt, lens, fr in views:
         S.frame_set(fr)
@@ -583,8 +663,8 @@ if MODE == "previews7":
 else:
     for fr in range(F_START, min(F_END, TOTAL_FRAMES)):
         u = fr / max(1, TOTAL_FRAMES - 1)
-        loc = (dc.x + 9.2 - 0.7 * math.sin(u * math.pi), dc.y + 2.8 - 0.8 * math.sin(u * math.pi), 3.0 - 0.18 * math.sin(u * math.pi))
-        aim_cam(loc, (dc.x, dc.y, dc.z + 0.0), 38.0 + 2.0 * math.sin(u * math.pi))
+        loc = (dc.x + 11.8 - 0.8 * math.sin(u * math.pi), dc.y + 3.6 - 1.2 * math.sin(u * math.pi), 3.2 - 0.22 * math.sin(u * math.pi))
+        aim_cam(loc, (dc.x, dc.y + 0.1, 1.9), 35.0 + 1.5 * math.sin(u * math.pi))
         S.frame_set(fr)
         S.render.filepath = os.path.join(OUT_DIR, f"f_{fr:04d}.png")
         bpy.ops.render.render(write_still=True)

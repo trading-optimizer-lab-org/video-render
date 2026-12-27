@@ -62,7 +62,7 @@ try {
     const totalFrames = Math.max(1, Math.round(args.dur * args.fps));
     const ff = spawn("ffmpeg", [
       "-y", "-v", "error",
-      "-f", "image2pipe", "-vcodec", "png", "-framerate", String(args.fps),
+      "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", String(args.fps),
       "-i", "-",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
       "-pix_fmt", "yuv420p", "-movflags", "+faststart",
@@ -75,7 +75,7 @@ try {
       await page.evaluate(([tt, dd, pp]) => {
         if (typeof window.setFrame === "function") window.setFrame(tt, dd, pp);
       }, [t, args.dur, p]);
-      const buf = await page.screenshot({ type: "png" });
+      const buf = await page.screenshot({ type: "jpeg", quality: 95 });
       if (!ff.stdin.write(buf)) {
         await new Promise((res) => ff.stdin.once("drain", res));
       }

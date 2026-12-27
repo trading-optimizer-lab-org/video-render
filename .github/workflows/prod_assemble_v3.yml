@@ -1,0 +1,108 @@
+name: prod-assemble-v3
+on:
+  workflow_dispatch:
+    inputs:
+      whisper:
+        description: 'Run faster-whisper SRT + match check'
+        default: 'true'
+      full_3d_asset:
+        description: '3D cutaway MP4 asset name in Release prod-v3-v4-mrf'
+        default: 'v3_mixer_3d_full.mp4'
+permissions:
+  contents: write
+jobs:
+  build-v3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (ffmpeg, node/playwright, whisper, numpy)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
+          pip install -q numpy faster-whisper
+          cd prod_nube
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium
+      - name: Pull V3 clean clips, voiceover, script & 3D cutaway from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work_v3/media/flow work_v3/media/rendered_2d work_v3/media/rendered_3d work_v3/media/overlays_2d work_v3/voz work_v3/html_cards work_v3/html_ov work_v3/out
+          gh release download prod-v3-v4-mrf \
+            -p "v3_flow_clean.tar" -p "v3_voz.tar" -p "v3_guion_en.txt" -p "${{ inputs.full_3d_asset }}" \
+            -D work_v3/dl
+          tar xf work_v3/dl/v3_flow_clean.tar -C work_v3/media/flow
+          tar xf work_v3/dl/v3_voz.tar -C work_v3/voz
+          cp work_v3/dl/v3_guion_en.txt work_v3/guion_en.txt
+          cp "work_v3/dl/${{ inputs.full_3d_asset }}" work_v3/media/rendered_3d/master_3d.mp4
+          ls work_v3/media/flow | wc -l
+          ls work_v3/voz | wc -l
+      - name: Slice 9 distinct 3D-SLATE shots from master Cycles cutaway
+        run: |
+          SRC=work_v3/media/rendered_3d/master_3d.mp4
+          OUT=work_v3/media/rendered_3d
+          # S05 quick flash, S26 wide orbit, S27 cutaway close-up, S28 empty bore push, S33 CW mix, S35 CCW discharge, S44 nose zoom, S57 high-CG drum, S59 tilted corner
+          ffmpeg -y -v error -ss 0.5 -t 4.2 -i "$SRC" -vf "scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S05.mp4"
+          ffmpeg -y -v error -ss 0.0 -t 8.0 -i "$SRC" -vf "scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S26.mp4"
+          ffmpeg -y -v error -ss 1.2 -t 6.5 -i "$SRC" -vf "crop=iw*0.72:ih*0.72:iw*0.14:ih*0.10,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S27.mp4"
+          ffmpeg -y -v error -ss 2.4 -t 5.5 -i "$SRC" -vf "crop=iw*0.64:ih*0.64:iw*0.18:ih*0.14,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S28.mp4"
+          ffmpeg -y -v error -ss 0.2 -t 4.5 -i "$SRC" -vf "crop=iw*0.76:ih*0.76:iw*0.16:ih*0.10,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S33.mp4"
+          ffmpeg -y -v error -ss 4.9 -t 3.1 -i "$SRC" -vf "crop=iw*0.76:ih*0.76:iw*0.14:ih*0.10,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S35.mp4"
+          ffmpeg -y -v error -ss 1.5 -t 6.0 -i "$SRC" -vf "crop=iw*0.60:ih*0.60:iw*0.10:ih*0.18,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S44.mp4"
+          ffmpeg -y -v error -ss 0.6 -t 7.0 -i "$SRC" -vf "scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S57.mp4"
+          ffmpeg -y -v error -ss 3.2 -t 4.8 -i "$SRC" -vf "rotate=0.06:fillcolor=#0D1117,crop=iw*0.86:ih*0.86:iw*0.07:ih*0.07,scale=1920:1080:flags=lanczos" -c:v libx264 -preset fast -crf 17 -an "$OUT/S59.mp4"
+      - name: Render 31 animated 2D cards + 15 transparent FLOW+2D PNG overlays
+        run: |
+          python3 prod_nube/build_v3_2d.py --cards-dir work_v3/html_cards --ov-dir work_v3/html_ov
+          node - <<'JS'
+          const path = require('path'), fs = require('fs');
+          const { chromium } = require('./prod_nube/node_modules/playwright');
+          (async () => {
+            const browser = await chromium.launch();
+            const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+            const dir = path.resolve('work_v3/html_ov');
+            for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html')).sort()) {
+              await page.goto('file://' + path.join(dir, f), { waitUntil: 'load' });
+              await page.screenshot({ path: path.resolve('work_v3/media/overlays_2d', f.replace('.html', '.png')), omitBackground: true });
+            }
+            await browser.close();
+            console.log('Rendered transparent FLOW+2D PNG overlays');
+          })();
+          JS
+          python3 - <<'PY'
+          import json, pathlib, subprocess, concurrent.futures
+          d = json.loads(pathlib.Path("work_v3/voz/d.json").read_text(encoding="utf-8"))
+          htmls = sorted(pathlib.Path("work_v3/html_cards").glob("S*.html"))
+          def render_one(hp):
+              sid = hp.stem[1:]
+              dur = float(d[sid]["duration"]) + (0.28 if sid != "95" else 0.8)
+              out = f"work_v3/media/rendered_2d/S{sid}.mp4"
+              subprocess.check_call(["node", "prod_nube/render_2d.mjs", "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"])
+              return sid
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+              res = list(ex.map(render_one, htmls))
+          print("Rendered V3 2D cards:", len(res))
+          PY
+      - name: Assemble V3 master 1080p -14 LUFS + QA + SRT
+        run: |
+          WFLAG=""
+          if [ "${{ inputs.whisper }}" = "true" ]; then WFLAG="--whisper"; fi
+          python3 prod_nube/assemble_master.py \
+            --guion work_v3/guion_en.txt \
+            --voz-dir work_v3/voz \
+            --media-dir work_v3/media \
+            --out-dir work_v3/out \
+            --theme v3 \
+            --out-name video_03_hormigonera_final.mp4 \
+            $WFLAG
+      - name: Upload V3 master bundle to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf work_v3/out/_shots work_v3/out/_video_only.mp4 work_v3/out/_mix_raw.wav work_v3/out/audio_final_14lufs.wav
+          tar cf v3_final_bundle.tar -C work_v3/out .
+          ls -lh v3_final_bundle.tar
+          gh release upload prod-v3-v4-mrf v3_final_bundle.tar --clobber

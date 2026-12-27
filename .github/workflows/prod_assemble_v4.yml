@@ -16,7 +16,8 @@ jobs:
       - name: Install tools (ffmpeg, node/playwright, whisper, numpy)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-inter fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
           pip install -q numpy faster-whisper
           cd prod_nube
           npm init -y >/dev/null 2>&1
@@ -46,7 +47,7 @@ jobs:
               out = f"work_v4/media/rendered_2d/S{sid}.mp4"
               subprocess.check_call(["node", "prod_nube/render_2d.mjs", "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"])
               return sid
-          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
               res = list(ex.map(render_one, htmls))
           print("Rendered 2D shots:", len(res), res)
           PY

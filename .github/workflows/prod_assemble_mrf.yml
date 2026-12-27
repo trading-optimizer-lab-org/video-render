@@ -44,7 +44,7 @@ jobs:
               out = f"work_mrf/media/rendered_2d/S{sid}.mp4"
               subprocess.check_call(["node", "prod_nube/render_2d.mjs", "--html", str(hp), "--out", out, "--dur", f"{dur:.3f}"])
               return sid
-          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
               res = list(ex.map(render_one, htmls))
           print("Rendered MRF shots:", len(res))
           PY

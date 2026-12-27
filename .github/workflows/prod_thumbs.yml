@@ -1,0 +1,68 @@
+name: prod-thumbs
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-thumbs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
+          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
+          cd prod_nube
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium
+      - name: Pull clean frames from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p th/dl th/v3 th/v4 th/frames th/html th/out
+          gh release download prod-v3-v4-mrf -p "v3_flow_clean.tar" -p "v4_flow_clean.tar" -p "v3_previews7.tar" -D th/dl
+          tar xf th/dl/v3_flow_clean.tar -C th/v3
+          tar xf th/dl/v4_flow_clean.tar -C th/v4
+          tar xf th/dl/v3_previews7.tar -C th/frames
+          cp th/frames/eye_level.png th/frames/v3_eye_level.png
+          ffmpeg -y -v error -ss 1.5 -i th/v3/H26.mp4 -frames:v 1 th/frames/H26.png
+          ffmpeg -y -v error -ss 2.0 -i th/v3/H21.mp4 -frames:v 1 th/frames/H21.png
+          ffmpeg -y -v error -ss 1.5 -i th/v4/B28.mp4 -frames:v 1 th/frames/B28.png
+          ffmpeg -y -v error -ss 1.5 -i th/v4/B23.mp4 -frames:v 1 th/frames/B23.png
+          ls -lh th/frames
+      - name: Render 9 thumbnails 1280x720 + 168x94 mobile & B&W QA sheets
+        run: |
+          python3 prod_nube/build_thumbs.py --frames-dir th/frames --out-dir th/html
+          node - <<'JS'
+          const path = require('path'), fs = require('fs');
+          const { chromium } = require('./prod_nube/node_modules/playwright');
+          (async () => {
+            const b = await chromium.launch();
+            const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+            const dir = path.resolve('th/html');
+            for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html')).sort()) {
+              await p.goto('file://' + path.join(dir, f), { waitUntil: 'load' });
+              await p.screenshot({ path: path.resolve('th/out', f.replace('.html', '.png')) });
+            }
+            await b.close();
+          })();
+          JS
+          # Build exact 168x94 mobile sheet (3x3) and B&W grayscale sheet (3x3)
+          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+            -vf "scale=168:94:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
+            -frames:v 1 th/out/sheet_mobile_168x94.png
+          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+            -vf "format=gray,scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
+            -frames:v 1 th/out/sheet_bw_contrast.png
+          # Full 3x3 overview
+          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+            -vf "scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
+            -frames:v 1 th/out/sheet_all_9.png
+          tar cf thumbs_bundle.tar -C th/out .
+          ls -lh thumbs_bundle.tar
+          gh release upload prod-v3-v4-mrf thumbs_bundle.tar --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

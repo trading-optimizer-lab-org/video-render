@@ -11,6 +11,9 @@ on:
       skip_thumbs:
         description: 'Skip HTML thumbnail rendering'
         default: 'false'
+      extra_tail_s:
+        description: 'Extra trimmable seconds rendered on each 2D shot for voice-sync headroom'
+        default: '2.5'
 permissions:
   contents: write
 jobs:
@@ -76,10 +79,11 @@ jobs:
               if asset:
                   dur_map[pathlib.Path(asset).stem] = dur
 
+          extra_tail = float("${{ inputs.extra_tail_s }}" or "2.5")
           htmls = sorted(pathlib.Path("work/html2d").glob("*.html"))
           def render_one(hp):
               stem = hp.stem
-              dur = dur_map.get(stem, 6.0)
+              dur = dur_map.get(stem, 6.0) + max(0.0, extra_tail)
               out = f"work/media/rendered_2d/{stem}.mp4"
               subprocess.check_call([
                   "node", "prod_nube/render_2d.mjs",

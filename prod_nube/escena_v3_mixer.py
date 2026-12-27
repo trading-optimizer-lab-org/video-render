@@ -133,16 +133,17 @@ def make_pbr_mat(name, base_tint, metal=0.0, rough=0.45, clearcoat=0.0, diff=Non
 
 # Materials — STRICT distinct color coding (fixed vs moving!), ZERO diamond-plate on smooth tubes/chutes!
 mat_asphalt = make_pbr_mat("Asphalt", (0.10, 0.11, 0.13), metal=0.0, rough=0.50, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=0.22)
-mat_chassis = make_pbr_mat("ChassisBlueSteel", (0.13, 0.18, 0.25), metal=0.62, rough=0.38, clearcoat=0.40, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.2)
-mat_chute = make_pbr_mat("ChuteGalvanized", (0.42, 0.46, 0.50), metal=0.86, rough=0.32, clearcoat=0.15, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.6)
-mat_drum_ext = make_pbr_mat("DrumSteelExt", (0.16, 0.22, 0.30), metal=0.82, rough=0.34, clearcoat=0.55, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.1)
-mat_drum_in = make_pbr_mat("DrumInnerWorn", (0.11, 0.12, 0.14), metal=0.84, rough=0.46, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=2.2)
+mat_chassis = make_pbr_mat("ChassisBlueSteel", (0.10, 0.13, 0.17), metal=0.68, rough=0.44, clearcoat=0.22, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.2)
+mat_chute = make_pbr_mat("ChuteGalvanized", (0.34, 0.38, 0.42), metal=0.88, rough=0.34, clearcoat=0.12, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.6)
+mat_drum_ext = make_pbr_mat("DrumSteelExt", (0.15, 0.25, 0.38), metal=0.84, rough=0.30, clearcoat=0.68, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=1.1)
+mat_drum_in = make_pbr_mat("DrumInnerWorn", (0.10, 0.11, 0.13), metal=0.86, rough=0.44, r_map=TEX["rust_rough"], n_map=TEX["rust_nor"], scale=2.2)
 mat_cut_rim = make_pbr_mat("CutRimBrickRed", (0.17, 0.020, 0.016), metal=0.04, rough=0.64, clearcoat=0.0)  # FIXED cutaway frame (deep saturated brick red under AgX)
 mat_blades = make_pbr_mat("BladesAmberMoving", (0.86, 0.49, 0.045), metal=0.76, rough=0.36, clearcoat=0.18)  # MOVING clean satin amber blades (ZERO stretched striations)
-mat_wheel_rim = make_pbr_mat("WheelRimBrushed", (0.48, 0.52, 0.56), metal=0.90, rough=0.28, clearcoat=0.2)
+mat_wheel_rim = make_pbr_mat("WheelRimBrushed", (0.56, 0.60, 0.64), metal=0.92, rough=0.24, clearcoat=0.25)
+mat_cab_glass = make_pbr_mat("CabGlassDark", (0.02, 0.035, 0.055), metal=0.1, rough=0.06, clearcoat=1.0)
 mat_tire = make_pbr_mat("TireRubber", (0.048, 0.052, 0.056), metal=0.0, rough=0.84, n_map=TEX["asph_nor"], scale=3.2)
-mat_concrete = make_pbr_mat("WetConcrete", (0.17, 0.18, 0.17), metal=0.0, rough=0.70, clearcoat=0.12, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=3.0)
-mat_gravel = make_pbr_mat("ConcreteGravel", (0.16, 0.16, 0.15), metal=0.0, rough=0.90, n_map=TEX["asph_nor"], scale=4.2)
+mat_concrete = make_pbr_mat("WetConcrete", (0.20, 0.21, 0.20), metal=0.0, rough=0.50, clearcoat=0.30, diff=TEX["asph_diff"], r_map=TEX["asph_rough"], n_map=TEX["asph_nor"], scale=3.0)
+mat_gravel = make_pbr_mat("ConcreteGravel", (0.18, 0.18, 0.17), metal=0.0, rough=0.82, n_map=TEX["asph_nor"], scale=4.2)
 
 # Lower normal strength on painted steel so there is subtle machined realism, not coarse noise
 for m in (mat_chassis, mat_chute, mat_drum_ext, mat_drum_in):
@@ -174,22 +175,26 @@ for o in all_meshes:
         wmin, wmax = world_bbox(o)
         wc = (wmin + wmax) * 0.5
         wr = (wmax.z - wmin.z) * 0.5
-        # Add outward steel rim disc + center hub + 8 lug nuts on camera-facing (+X) wheels
+        # Add uniform high-contrast dark recessed steel rim + brushed bezel ring + 8 proud lug nuts on ALL camera-facing (+X) wheels
         if wc.x > 0.0:
-            x_face = wmax.x + 0.008
-            bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=wr * 0.54, depth=0.045, location=(x_face, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
+            x_face = wmax.x + 0.012
+            bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=wr * 0.56, depth=0.036, location=(x_face, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
             rim = bpy.context.active_object
             rim.name = f"{o.name}_Rim"
-            rim.data.materials.append(mat_wheel_rim)
-            bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=wr * 0.21, depth=0.095, location=(x_face + 0.025, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
+            rim.data.materials.append(mat_chassis)
+            bpy.ops.mesh.primitive_torus_add(major_radius=wr * 0.55, minor_radius=0.022, major_segments=32, minor_segments=10, location=(x_face + 0.016, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
+            bez = bpy.context.active_object
+            bez.name = f"{o.name}_Bezel"
+            bez.data.materials.append(mat_wheel_rim)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=wr * 0.21, depth=0.075, location=(x_face + 0.024, wc.y, wc.z), rotation=(0, math.pi * 0.5, 0))
             hub = bpy.context.active_object
             hub.name = f"{o.name}_Hub"
-            hub.data.materials.append(mat_chassis)
+            hub.data.materials.append(mat_drum_ext)
             for li in range(8):
                 la = 2.0 * math.pi * li / 8.0
                 ly = wc.y + math.cos(la) * wr * 0.36
                 lz = wc.z + math.sin(la) * wr * 0.36
-                bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.024, depth=0.04, location=(x_face + 0.028, ly, lz), rotation=(0, math.pi * 0.5, 0))
+                bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.025, depth=0.048, location=(x_face + 0.034, ly, lz), rotation=(0, math.pi * 0.5, 0))
                 nut = bpy.context.active_object
                 nut.name = f"{o.name}_Lug{li}"
                 nut.data.materials.append(mat_wheel_rim)
@@ -199,6 +204,17 @@ for o in all_meshes:
     elif o.name == "Chute":
         o.data.materials.clear()
         o.data.materials.append(mat_chute)
+        cmin, cmax = world_bbox(o)
+        # Add solid hinge pivot bracket joining hopper rear lip directly to chute top (eliminates floating gap!)
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=((cmin.x + cmax.x) * 0.5, cmin.y + 0.08, cmax.z + 0.06))
+        piv = bpy.context.active_object
+        piv.name = "Chute_Hinge_Bracket"
+        piv.scale = (0.48, 0.36, 0.34)
+        piv.data.materials.append(mat_chassis)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.075, depth=0.58, location=((cmin.x + cmax.x) * 0.5, cmin.y + 0.14, cmax.z - 0.04), rotation=(0, math.pi * 0.5, 0))
+        pin = bpy.context.active_object
+        pin.name = "Chute_Hinge_Pin"
+        pin.data.materials.append(mat_wheel_rim)
     # Add clean smooth shading
     for p in o.data.polygons:
         p.use_smooth = True
@@ -308,9 +324,9 @@ S.collection.objects.link(spin_pivot)
 spin_pivot.parent = drum_pivot
 
 
-def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=200):
+def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=360):
     bm = bmesh.new()
-    for start_ang in (0.0, math.pi):  # Double-helix crisp flat steel ribbons welded to inner drum wall!
+    for start_ang in (0.0, math.pi):  # Double-helix ultra-smooth curved steel ribbons welded to inner drum wall!
         prev_ring = None
         for i in range(steps + 1):
             u = i / steps
@@ -329,9 +345,8 @@ def build_helical_blades(name, turns=2.35, blade_h=0.33, thick=0.036, steps=200)
                 for k in range(4):
                     nk = (k + 1) % 4
                     f = bm.faces.new((prev_ring[k], prev_ring[nk], ring[nk], ring[k]))
-                    f.smooth = False  # Crisp machined flat steel plate edges (NO noodle shading!)
+                    f.smooth = True  # Ultra-smooth continuous steel ribbon (zero vertical facet striping!)
             prev_ring = ring
-        # End caps so blade ends are solid steel
         bm.faces.new((prev_ring[0], prev_ring[1], prev_ring[2], prev_ring[3]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = D.meshes.new(name)
@@ -477,9 +492,9 @@ def build_concrete_bed(name, ny=52, na=28):
 
 conc_bed = build_concrete_bed("Concrete_Slurry_Bed")
 conc_bed.location = (0.0, 0.0, 0.0)
-# Subtle slosh oscillation synced to blade charge/reverse direction
+# Subtle damp-concrete sway (never balloons past red cut rim!)
 conc_bed.rotation_mode = "XYZ"
-for fr, ang in ((0, 0.0), (54, 4.5), (108, 6.0), (120, 0.0), (TOTAL_FRAMES, -5.5)):
+for fr, ang in ((0, 0.0), (54, 1.4), (108, 1.8), (120, 0.0), (TOTAL_FRAMES, -1.2)):
     conc_bed.rotation_euler = (0.0, math.radians(ang), 0.0)
     conc_bed.keyframe_insert("rotation_euler", frame=fr)
 
@@ -516,22 +531,29 @@ spin_pivot.keyframe_insert("rotation_euler", frame=120)
 spin_pivot.rotation_euler = (0.0, math.radians(360.0 * 0.15), 0.0)
 spin_pivot.keyframe_insert("rotation_euler", frame=TOTAL_FRAMES)
 
-# Curved dark-slate studio cyclorama sweep (eliminates hard horizon cut!)
+# Dark reflective side window glass inset cleanly onto camera-facing cab face (+X)
+mt_min, mt_max = world_bbox(D.objects["Mixer_Truck"])
+bpy.ops.mesh.primitive_cube_add(size=1.0, location=(mt_max.x - 0.16, mt_min.y + 0.92, mt_max.z - 0.92))
+win_s = bpy.context.active_object
+win_s.name = "Cab_Side_Window"
+win_s.scale = (0.05, 0.72, 0.62)
+win_s.data.materials.append(mat_cab_glass)
+
+# Wide seamless curved dark-slate studio cyclorama sweep (zero panel seams or top-right cutoff!)
 bm_cyc = bmesh.new()
 cyc_pts = []
-# Flat floor from +X=+26 down to -X=-8, then smooth quarter-circle curve rising to z=22 behind truck (-X)
-for k in range(10):
-    x = 26.0 - k * 3.4
+for k in range(14):
+    x = 34.0 - k * 3.0
     cyc_pts.append((x, 0.0))
-for k in range(1, 18):
-    ang = (k / 17.0) * (math.pi * 0.5)
-    x = -8.0 - math.sin(ang) * 9.0
-    z = (1.0 - math.cos(ang)) * 9.0
+for k in range(1, 40):
+    ang = (k / 39.0) * (math.pi * 0.5)
+    x = -8.0 - math.sin(ang) * 10.0
+    z = (1.0 - math.cos(ang)) * 10.0
     cyc_pts.append((x, z))
-cyc_pts.append((-17.0, 26.0))
+cyc_pts.append((-18.0, 34.0))
 rows = []
 for x, z in cyc_pts:
-    rows.append([bm_cyc.verts.new((x, -38.0, z)), bm_cyc.verts.new((x, 38.0, z))])
+    rows.append([bm_cyc.verts.new((x, -95.0, z)), bm_cyc.verts.new((x, 95.0, z))])
 for i in range(len(rows) - 1):
     f = bm_cyc.faces.new((rows[i][0], rows[i+1][0], rows[i+1][1], rows[i][1]))
     f.smooth = True

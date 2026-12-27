@@ -50,15 +50,16 @@ jobs:
             await b.close();
           })();
           JS
-          # Build exact 168x94 mobile sheet (3x3) and B&W grayscale sheet (3x3)
-          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+          # Move raw 9 PNGs to separate folder before generating contact sheets so glob never includes sheets!
+          mkdir -p th/raw th/sheets
+          cp th/out/*.png th/raw/
+          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
             -vf "scale=168:94:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
             -frames:v 1 th/out/sheet_mobile_168x94.png
-          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
             -vf "format=gray,scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
             -frames:v 1 th/out/sheet_bw_contrast.png
-          # Full 3x3 overview
-          ffmpeg -y -v error -pattern_type glob -i 'th/out/*.png' \
+          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
             -vf "scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
             -frames:v 1 th/out/sheet_all_9.png
           tar cf thumbs_bundle.tar -C th/out .

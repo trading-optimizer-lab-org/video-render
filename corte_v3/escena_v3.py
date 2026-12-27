@@ -1,15 +1,14 @@
-# Escena corte_v3: camion de basura libre de 125.355 tris (vinish.dev CC BY 4.0)
+# Escena corte_v3.1: camion de basura libre de 125.355 tris (vinish.dev CC BY 4.0)
 # + texturas PBR reales 2K (Poly Haven CC0: asphalt_02, metal_plate, rusty_metal_02)
-# + corte lateral mecanico con borde naranja, interior hidraulico real y animacion de prensa.
-import bpy, bmesh, math, os, random, sys, time, urllib.request, json
-from mathutils import Vector, Matrix, Euler
+# + corte lateral limpio por bmesh (sin fallos de Boolean) con marco naranja industrial,
+#   interior hidraulico 100% dentro de la caja y animacion de prensa.
+import bpy, bmesh, math, os, random, sys, time, urllib.request
+from mathutils import Vector, Euler
 
 D = bpy.data
-S = bpy.context.scene
 FPS = 24
 TOTAL = 192  # 8.0 segundos exactos
 
-# Limpiar escena por defecto
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
 
@@ -29,7 +28,6 @@ def dl_asset(url, filename):
 glb_path = dl_asset('https://vinish-models.pages.dev/trucks/garbage-truck.glb', 'garbage-truck.glb')
 hdri_path = dl_asset('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/urban_street_01_2k.hdr', 'urban_street_01_2k.hdr')
 
-# Texturas PBR CC0 Poly Haven (2K JPG)
 PH = {
     'asph_diff': 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg',
     'asph_rough': 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_rough_2k.jpg',
@@ -44,7 +42,6 @@ PH = {
 }
 TEX = {k: dl_asset(u, f'{k}.jpg') for k, u in PH.items()}
 
-# Importar GLB del camion
 bpy.ops.import_scene.gltf(filepath=glb_path)
 bpy.context.view_layer.update()
 
@@ -53,42 +50,21 @@ def world_bbox(obj):
     xs = [p.x for p in pts]; ys = [p.y for p in pts]; zs = [p.z for p in pts]
     return Vector((min(xs), min(ys), min(zs))), Vector((max(xs), max(ys), max(zs)))
 
-# Inspeccionar todos los objetos importados
 truck_objs = [o for o in D.objects if o.type == 'MESH']
-for o in truck_objs:
-    b0, b1 = world_bbox(o)
-    print(f'OBJ {o.name:18s} tris={len(o.data.polygons):6d} min=({b0.x:.2f},{b0.y:.2f},{b0.z:.2f}) max=({b1.x:.2f},{b1.y:.2f},{b1.z:.2f})', flush=True)
-
-# Guardar bbox global del camion
 g_min = Vector((min(world_bbox(o)[0].x for o in truck_objs),
                 min(world_bbox(o)[0].y for o in truck_objs),
                 min(world_bbox(o)[0].z for o in truck_objs)))
 g_max = Vector((max(world_bbox(o)[1].x for o in truck_objs),
                 max(world_bbox(o)[1].y for o in truck_objs),
                 max(world_bbox(o)[1].z for o in truck_objs)))
-print(f'TRUCK_BBOX min=({g_min.x:.2f},{g_min.y:.2f},{g_min.z:.2f}) max=({g_max.x:.2f},{g_max.y:.2f},{g_max.z:.2f})', flush=True)
 
-# Determinar cual eje es frente/trasera usando Wheel_1 vs Wheel_3
 w1 = D.objects.get('Wheel_1_Left')
 w3 = D.objects.get('Wheel_3_Left')
-w1_pos = w1.matrix_world.translation if w1 else Vector((0, -3, 0))
-w3_pos = w3.matrix_world.translation if w3 else Vector((0, 2.5, 0))
-print(f'WHEEL_POS front={tuple(round(c,2) for c in w1_pos)} rear={tuple(round(c,2) for c in w3_pos)}', flush=True)
-
-# Asegurar que el frente del camion apunta hacia -Y (si no, rotar el root 180 deg)
-# En nuestro encuadre 3/4 queremos ver el lateral derecho (-X) o izquierdo (+X) limpio.
-# Si front.y < rear.y, frente = -Y, trasera = +Y, lado derecho del conductor = -X.
-# Para maxima comodidad ponemos la camara en (-X, -Y) mirando hacia el centro del camion.
-if w1_pos.y > w3_pos.y:
-    root_empties = [o for o in D.objects if o.parent is None]
-    for r in root_empties:
+if w1 and w3 and w1.matrix_world.translation.y > w3.matrix_world.translation.y:
+    for r in [o for o in D.objects if o.parent is None]:
         r.rotation_euler.z += math.pi
     bpy.context.view_layer.update()
-    w1_pos = w1.matrix_world.translation
-    w3_pos = w3.matrix_world.translation
-    print(f'ROTATED_TO_-Y front={tuple(round(c,2) for c in w1_pos)} rear={tuple(round(c,2) for c in w3_pos)}', flush=True)
 
-# Poner ruedas exactamente tocando Z = 0
 z_shift = -g_min.z
 if abs(z_shift) > 0.002:
     for r in [o for o in D.objects if o.parent is None]:
@@ -98,15 +74,11 @@ if abs(z_shift) > 0.002:
 body_obj = D.objects.get('Body')
 tailgate_obj = D.objects.get('Tailgate')
 packer_obj = D.objects.get('Packer')
-binlift_obj = D.objects.get('Bin_Lift')
+b_min, b_max = world_bbox(body_obj)
+t_min, t_max = world_bbox(tailgate_obj)
+print(f'TRUCK_BBOX min=({g_min.x:.2f},{g_min.y:.2f},{g_min.z:.2f}) max=({g_max.x:.2f},{g_max.y:.2f},{g_max.z:.2f})', flush=True)
 
-# Guardar transformacion base de Packer y Bin_Lift
-packer_base_loc = packer_obj.location.copy() if packer_obj else Vector()
-packer_base_rot = packer_obj.rotation_euler.copy() if packer_obj else Euler()
-packer_base_quat = packer_obj.rotation_quaternion.copy() if packer_obj else None
-packer_rot_mode = packer_obj.rotation_mode if packer_obj else 'XYZ'
-
-# --- Helper materiales PBR con Poly Haven 2K ---
+# --- Helper materiales PBR Poly Haven 2K ---
 def make_pbr_tex_mat(name, diff_path, rough_path, nor_path, metal_path=None,
                      scale=1.0, rough_mult=1.0, tint=None, tint_fac=0.0, coat=0.0,
                      nor_strength=1.0, metal_val=0.0, box_proj=True):
@@ -190,27 +162,29 @@ def make_solid_mat(name, color, metallic=0.0, rough=0.35, coat=0.0, emit_color=N
     nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
     return M
 
-# Crear materiales PBR reales
 M_ASPH = make_pbr_tex_mat('v3_asphalt', TEX['asph_diff'], TEX['asph_rough'], TEX['asph_nor'],
-                          scale=0.35, rough_mult=0.72, tint=(0.03, 0.034, 0.04), tint_fac=0.45,
-                          coat=0.18, nor_strength=1.15, metal_val=0.0)
+                          scale=0.32, rough_mult=0.68, tint=(0.035, 0.038, 0.044), tint_fac=0.42,
+                          coat=0.22, nor_strength=1.15, metal_val=0.0)
 M_STEEL_PLATE = make_pbr_tex_mat('v3_metal_plate', TEX['mp_diff'], TEX['mp_rough'], TEX['mp_nor'],
-                                 metal_path=TEX['mp_metal'], scale=0.85, rough_mult=0.85,
-                                 tint=(0.24, 0.25, 0.27), tint_fac=0.25, nor_strength=1.0)
+                                 metal_path=TEX['mp_metal'], scale=0.80, rough_mult=0.78,
+                                 tint=(0.30, 0.32, 0.35), tint_fac=0.22, nor_strength=1.05)
 M_RUST_STEEL = make_pbr_tex_mat('v3_rust_steel', TEX['rust_diff'], TEX['rust_rough'], TEX['rust_nor'],
-                                scale=0.95, rough_mult=0.92, tint=(0.28, 0.16, 0.09), tint_fac=0.25,
+                                scale=0.90, rough_mult=0.88, tint=(0.32, 0.18, 0.10), tint_fac=0.25,
                                 nor_strength=1.25, metal_val=0.35)
-M_CUT_RIM = make_solid_mat('v3_cut_rim', (0.86, 0.14, 0.008), metallic=0.0, rough=0.30, coat=0.35)
-M_CHROME = make_solid_mat('v3_chrome', (0.90, 0.92, 0.95), metallic=1.0, rough=0.06)
-M_DARK_STEEL = make_solid_mat('v3_dark_steel', (0.09, 0.10, 0.12), metallic=0.95, rough=0.34)
-M_HYD_BARREL = make_solid_mat('v3_hyd_barrel', (0.14, 0.16, 0.19), metallic=0.85, rough=0.32, coat=0.3)
-M_BRASS = make_solid_mat('v3_brass', (0.82, 0.58, 0.18), metallic=1.0, rough=0.22)
-M_BAG_BLK = make_solid_mat('v3_bag_blk', (0.018, 0.020, 0.024), metallic=0.0, rough=0.24, coat=0.25)
-M_BAG_BLU = make_solid_mat('v3_bag_blu', (0.035, 0.085, 0.16), metallic=0.0, rough=0.28, coat=0.22)
-M_CARD = make_solid_mat('v3_cardboard', (0.34, 0.23, 0.13), metallic=0.0, rough=0.86)
-M_PAPER = make_solid_mat('v3_paper', (0.58, 0.54, 0.46), metallic=0.0, rough=0.82)
+M_CUT_RIM = make_solid_mat('v3_cut_rim', (0.86, 0.15, 0.006), metallic=0.0, rough=0.28, coat=0.35)
+M_CHROME = make_solid_mat('v3_chrome', (0.92, 0.94, 0.97), metallic=1.0, rough=0.05)
+M_DARK_STEEL = make_solid_mat('v3_dark_steel', (0.11, 0.12, 0.14), metallic=0.95, rough=0.32)
+M_HYD_BARREL = make_solid_mat('v3_hyd_barrel', (0.16, 0.20, 0.24), metallic=0.85, rough=0.28, coat=0.35)
+M_BRASS = make_solid_mat('v3_brass', (0.85, 0.60, 0.18), metallic=1.0, rough=0.20)
+M_LED_STRIP = make_solid_mat('v3_led_strip', (1.0, 0.84, 0.56), metallic=0.0, rough=0.2,
+                             emit_color=(1.0, 0.78, 0.42), emit_str=12.0)
+M_BAG_BLK = make_solid_mat('v3_bag_blk', (0.018, 0.020, 0.025), metallic=0.0, rough=0.24, coat=0.28)
+M_BAG_BLU = make_solid_mat('v3_bag_blu', (0.04, 0.11, 0.22), metallic=0.0, rough=0.26, coat=0.24)
+M_BAG_GRN = make_solid_mat('v3_bag_grn', (0.05, 0.14, 0.08), metallic=0.0, rough=0.28, coat=0.22)
+M_CARD = make_solid_mat('v3_cardboard', (0.40, 0.27, 0.15), metallic=0.0, rough=0.84)
+M_PAPER = make_solid_mat('v3_paper', (0.64, 0.60, 0.52), metallic=0.0, rough=0.80)
 
-# Mejorar materiales del camion importado (pintura industrial sobria estilo Mustard/Animagraffs + clearcoat + emision faros)
+# Mejorar materiales del camion importado
 for M in D.materials:
     if not M.use_nodes:
         continue
@@ -219,96 +193,81 @@ for M in D.materials:
         continue
     nm = M.name
     if nm == 'Paint_Lime':
-        # Cambiar verde lima chillón por verde-pizarra municipal elegante satinado
         if not bsdf.inputs['Base Color'].is_linked:
-            bsdf.inputs['Base Color'].default_value = (0.055, 0.165, 0.195, 1.0)
+            bsdf.inputs['Base Color'].default_value = (0.055, 0.175, 0.21, 1.0)
         bsdf.inputs['Metallic'].default_value = 0.28
-        bsdf.inputs['Roughness'].default_value = 0.26
-        bsdf.inputs['Coat Weight'].default_value = 0.65
-        bsdf.inputs['Coat Roughness'].default_value = 0.10
+        bsdf.inputs['Roughness'].default_value = 0.24
+        bsdf.inputs['Coat Weight'].default_value = 0.68
+        bsdf.inputs['Coat Roughness'].default_value = 0.09
     elif nm == 'Paint_White':
         if not bsdf.inputs['Base Color'].is_linked:
-            bsdf.inputs['Base Color'].default_value = (0.58, 0.61, 0.64, 1.0)
+            bsdf.inputs['Base Color'].default_value = (0.62, 0.65, 0.68, 1.0)
         bsdf.inputs['Metallic'].default_value = 0.08
-        bsdf.inputs['Roughness'].default_value = 0.30
-        bsdf.inputs['Coat Weight'].default_value = 0.55
-        bsdf.inputs['Coat Roughness'].default_value = 0.12
+        bsdf.inputs['Roughness'].default_value = 0.28
+        bsdf.inputs['Coat Weight'].default_value = 0.58
+        bsdf.inputs['Coat Roughness'].default_value = 0.11
     elif nm == 'Stripe_Orange':
         bsdf.inputs['Coat Weight'].default_value = 0.45
-        bsdf.inputs['Roughness'].default_value = 0.32
+        bsdf.inputs['Roughness'].default_value = 0.30
     elif nm in ('Chrome', 'Hydraulic', 'Lamp_Chrome', 'Mirror'):
         bsdf.inputs['Metallic'].default_value = 1.0
-        bsdf.inputs['Roughness'].default_value = min(bsdf.inputs['Roughness'].default_value, 0.10)
+        bsdf.inputs['Roughness'].default_value = min(bsdf.inputs['Roughness'].default_value, 0.08)
     elif nm in ('Steel', 'Alu', 'Disc', 'Nut', 'Bolt'):
         bsdf.inputs['Metallic'].default_value = 1.0
-        bsdf.inputs['Roughness'].default_value = 0.32
+        bsdf.inputs['Roughness'].default_value = 0.30
     elif nm == 'Beacon':
-        bsdf.inputs['Emission Color'].default_value = (1.0, 0.38, 0.02, 1.0)
-        bsdf.inputs['Emission Strength'].default_value = 8.0
+        bsdf.inputs['Emission Color'].default_value = (1.0, 0.40, 0.02, 1.0)
+        bsdf.inputs['Emission Strength'].default_value = 9.0
     elif nm in ('Projector', 'LED'):
         bsdf.inputs['Emission Color'].default_value = (0.95, 0.96, 1.0, 1.0)
-        bsdf.inputs['Emission Strength'].default_value = 4.5
+        bsdf.inputs['Emission Strength'].default_value = 5.0
     elif nm == 'Lamp_Amber':
         bsdf.inputs['Emission Color'].default_value = (1.0, 0.42, 0.04, 1.0)
-        bsdf.inputs['Emission Strength'].default_value = 2.2
+        bsdf.inputs['Emission Strength'].default_value = 2.5
     elif nm == 'Lamp_Red':
         bsdf.inputs['Emission Color'].default_value = (0.95, 0.05, 0.02, 1.0)
-        bsdf.inputs['Emission Strength'].default_value = 2.0
+        bsdf.inputs['Emission Strength'].default_value = 2.2
 
-# --- CORTE LATERAL LIMPIO EN LA CARROCERIA (Body) Y PORTON TRASERO (Tailgate) ---
-# Medimos Body y Tailgate en mundo para cortar SOLO la pared del lado camara (-X)
-# por encima del chasis/ruedas (Z > 1.38) y detras de la cabina (Y > cab_rear_y)
-b_min, b_max = world_bbox(body_obj)
-t_min, t_max = world_bbox(tailgate_obj) if tailgate_obj else (b_min, b_max)
+# --- CORTE LATERAL LIMPIO EN BMESH (SIN BOOLEAN QUE EXPLOTE) ---
+# Ventana de corte sobre la pared derecha (-X, lado camara) de la caja compactadora
+cut_y0 = -1.05
+cut_y1 = 3.28
+cut_z0 = 1.56
+cut_z1 = 3.08
+cut_x_max = -0.18
 
-# Buscar el limite delantero del compactador: esta detras de Wheel_1 y suele ser ~Y=-1.8 a -1.5
-# En vinish garbage-truck, la cabina esta al frente (Y mas negativo) hasta ~Y=-1.85 y la tolva sigue hasta t_max.y
-cut_y_start = w1_pos.y + 1.85  # detras de la cabina y frente del tanque hidraulico
-cut_y_end = t_max.y - 0.14
-cut_z_bot = 1.48               # por encima del chasis, deposito de combustible y guardabarros
-cut_z_top = b_max.z + 0.30
-cut_x_outer = b_min.x - 0.50   # lado camara (-X)
-cut_x_inner = -0.18            # abre bien el interior dejando el otro lateral intacto
-
-print(f'CUT_BOX x=[{cut_x_outer:.2f},{cut_x_inner:.2f}] y=[{cut_y_start:.2f},{cut_y_end:.2f}] z=[{cut_z_bot:.2f},{cut_z_top:.2f}]', flush=True)
-
-def make_cutter(name, x0, x1, y0, y1, z0, z1, mat):
+def cutaway_shell(obj, x_max, y0, y1, z0, z1):
+    if obj is None:
+        return 0, None
+    mw = obj.matrix_world
     bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    for v in bm.verts:
-        v.co.x = x0 if v.co.x < 0 else x1
-        v.co.y = y0 if v.co.y < 0 else y1
-        v.co.z = z0 if v.co.z < 0 else z1
-    me = D.meshes.new(name)
-    bm.to_mesh(me)
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    to_del = []
+    min_x_removed = 999.0
+    for f in bm.faces:
+        wc = mw @ f.calc_center_median()
+        if wc.x < x_max and (y0 <= wc.y <= y1) and (z0 <= wc.z <= z1):
+            to_del.append(f)
+            if wc.x < min_x_removed:
+                min_x_removed = wc.x
+    if to_del:
+        bmesh.ops.delete(bm, geom=to_del, context='FACES')
+        bm.to_mesh(obj.data)
+        obj.data.update()
     bm.free()
-    obj = D.objects.new(name, me)
-    S.collection.objects.link(obj)
-    obj.data.materials.append(mat)
-    obj.hide_render = True
-    obj.display_type = 'WIRE'
-    return obj
+    return len(to_del), (min_x_removed if min_x_removed < 900 else None)
 
-cutter_body = make_cutter('cutter_body', cut_x_outer, cut_x_inner, cut_y_start, cut_y_end, cut_z_bot, cut_z_top, M_CUT_RIM)
-cutter_tail = make_cutter('cutter_tail', cut_x_outer, cut_x_inner, cut_y_start, cut_y_end, cut_z_bot, cut_z_top, M_CUT_RIM)
+del_b, wall_x_b = cutaway_shell(body_obj, cut_x_max, cut_y0, cut_y1, cut_z0, cut_z1)
+del_t, wall_x_t = cutaway_shell(tailgate_obj, cut_x_max, cut_y0, cut_y1, cut_z0, cut_z1)
+wall_x = wall_x_b if wall_x_b is not None else -1.24
+print(f'CUT_BMESH body_del={del_b} tail_del={del_t} wall_x={wall_x:.3f}', flush=True)
 
-# Aplicar modificador Boolean (EXACT) al Body y al Tailgate para que las caras de corte queden naranjas
-for target, cutter in [(body_obj, cutter_body), (tailgate_obj, cutter_tail)]:
-    if target is None:
-        continue
-    if M_CUT_RIM.name not in [m.name for m in target.data.materials if m]:
-        target.data.materials.append(M_CUT_RIM)
-    mod = target.modifiers.new('corte_lateral', 'BOOLEAN')
-    mod.operation = 'DIFFERENCE'
-    mod.solver = 'EXACT'
-    mod.object = cutter
-    mod.material_mode = 'TRANSFER'
-
-# --- INTERIOR MECANICO REALISTA (suelo acero, railes, placa eyectora, cilindros hidraulicos, basura realista) ---
+# --- INTERIOR MECANICO REALISTA ---
 col_int = D.collections.new('INTERIOR_V3')
 S.collection.children.link(col_int)
 
-def add_box(name, cx, cy, cz, sx, sy, sz, mat, bevel=0.015, rot=(0,0,0)):
+def add_box(name, cx, cy, cz, sx, sy, sz, mat, bevel=0.014, rot=(0,0,0), parent=None):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
@@ -323,6 +282,8 @@ def add_box(name, cx, cy, cz, sx, sy, sz, mat, bevel=0.015, rot=(0,0,0)):
     o.rotation_euler = rot
     o.data.materials.append(mat)
     col_int.objects.link(o)
+    if parent is not None:
+        o.parent = parent
     return o
 
 def add_cyl_between(name, p0, p1, radius, mat, segs=24):
@@ -346,82 +307,101 @@ def add_cyl_between(name, p0, p1, radius, mat, segs=24):
     col_int.objects.link(o)
     return o
 
-# Suelo interior de chapa metalica acanalada (dentro de la caja compactadora)
-in_y0 = cut_y_start + 0.08
-in_y1 = cut_y_end - 0.10
-in_x0 = -0.14
-in_x1 = 1.02
-in_z_floor = cut_z_bot + 0.04
-in_z_ceil = b_max.z - 0.18
+# Marco industrial naranja limpio bordeando la ventana de corte (simula espesor real de chapa)
+rim_x = wall_x + 0.05
+rim_t = 0.055
+rim_d = 0.14
+add_box('cut_rim_bot', rim_x, (cut_y0+cut_y1)*0.5, cut_z0 + rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.06, rim_t, M_CUT_RIM, bevel=0.008)
+add_box('cut_rim_top', rim_x, (cut_y0+cut_y1)*0.5, cut_z1 - rim_t*0.5, rim_d, (cut_y1-cut_y0)+0.06, rim_t, M_CUT_RIM, bevel=0.008)
+add_box('cut_rim_front', rim_x, cut_y0 + rim_t*0.5, (cut_z0+cut_z1)*0.5, rim_d, rim_t, (cut_z1-cut_z0), M_CUT_RIM, bevel=0.008)
+add_box('cut_rim_rear', rim_x, cut_y1 - rim_t*0.5, (cut_z0+cut_z1)*0.5, rim_d, rim_t, (cut_z1-cut_z0), M_CUT_RIM, bevel=0.008)
 
+# Dimensiones del interior (100% contenidas dentro de la caja [y=-1.05..3.28, z=1.56..3.08])
+in_y0 = cut_y0 + 0.05
+in_y1 = cut_y1 - 0.05
+in_x0 = wall_x + 0.08
+in_x1 = 1.06
+in_z_floor = cut_z0 + 0.06
+in_z_ceil = cut_z1 - 0.06
+
+# Suelo interior de chapa de acero PBR
 add_box('int_floor', (in_x0+in_x1)*0.5, (in_y0+in_y1)*0.5, in_z_floor,
         (in_x1-in_x0), (in_y1-in_y0), 0.08, M_STEEL_PLATE, bevel=0.01)
 
-# Revestimiento trasero interior oxidado/usado en el lado lejano (+X)
+# Pared interior lejana oxidada + techo interior + mamparo delantero
 add_box('int_far_wall', in_x1 - 0.04, (in_y0+in_y1)*0.5, (in_z_floor+in_z_ceil)*0.5,
         0.07, (in_y1-in_y0), (in_z_ceil-in_z_floor), M_RUST_STEEL, bevel=0.01)
+add_box('int_ceiling', (in_x0+in_x1)*0.5, (in_y0+in_y1)*0.5, in_z_ceil + 0.02,
+        (in_x1-in_x0), (in_y1-in_y0), 0.06, M_DARK_STEEL, bevel=0.008)
+add_box('int_front_wall', (in_x0+in_x1)*0.5, in_y0 + 0.03, (in_z_floor+in_z_ceil)*0.5,
+        (in_x1-in_x0), 0.07, (in_z_ceil-in_z_floor), M_DARK_STEEL, bevel=0.008)
 
-# Costillas verticales estructurales de refuerzo (detras del corte, lado lejano)
+# Tira LED calida en el techo interior (da look de maqueta iluminada de museo)
+add_box('int_led_strip', -0.25, (in_y0+in_y1)*0.5, in_z_ceil - 0.03,
+        0.06, (in_y1-in_y0) - 0.55, 0.03, M_LED_STRIP, bevel=0.004)
+
+# Costillas verticales estructurales de refuerzo en la pared lejana
 n_ribs = 7
 for i in range(n_ribs):
-    ry = in_y0 + 0.35 + i * ((in_y1 - in_y0 - 0.70) / max(1, n_ribs - 1))
+    ry = in_y0 + 0.30 + i * ((in_y1 - in_y0 - 0.60) / max(1, n_ribs - 1))
     add_box(f'int_rib_{i}', in_x1 - 0.10, ry, (in_z_floor+in_z_ceil)*0.5,
             0.09, 0.07, (in_z_ceil-in_z_floor-0.08), M_DARK_STEEL, bevel=0.008)
 
-# Dos railes guia de acero en el suelo para la placa eyectora
-for rx in (0.12, 0.72):
-    add_box(f'int_rail_{rx:.2f}', rx, (in_y0+in_y1)*0.5, in_z_floor + 0.08,
-            0.09, (in_y1-in_y0-0.12), 0.08, M_DARK_STEEL, bevel=0.008)
+# Dos railes guia de acero en el suelo
+for rx in (-0.42, 0.42):
+    add_box(f'int_rail_{rx:.2f}', rx, (in_y0+in_y1)*0.5, in_z_floor + 0.07,
+            0.09, (in_y1-in_y0-0.12), 0.07, M_DARK_STEEL, bevel=0.008)
 
-# Placa eyectora pesada (situada en el tercio delantero de la caja)
-eject_y = in_y0 + 1.15
-eject_plate = add_box('eject_plate', 0.42, eject_y, in_z_floor + 0.85,
-                      1.06, 0.16, 1.56, M_RUST_STEEL, bevel=0.02)
-# Refuerzos en X de la placa eyectora + cabezales laton
-add_box('eject_frame_top', 0.42, eject_y - 0.06, in_z_floor + 1.52,
-        1.02, 0.12, 0.12, M_DARK_STEEL, bevel=0.01)
-add_box('eject_frame_mid', 0.42, eject_y - 0.06, in_z_floor + 0.82,
-        1.02, 0.12, 0.12, M_DARK_STEEL, bevel=0.01)
+# Placa eyectora pesada (tercio delantero)
+eject_y = in_y0 + 1.12
+add_box('eject_plate', -0.05, eject_y, in_z_floor + 0.72,
+        1.98, 0.15, 1.28, M_RUST_STEEL, bevel=0.02)
+add_box('eject_frame_top', -0.05, eject_y - 0.07, in_z_floor + 1.28,
+        1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
+add_box('eject_frame_mid', -0.05, eject_y - 0.07, in_z_floor + 0.68,
+        1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
+add_box('eject_frame_bot', -0.05, eject_y - 0.07, in_z_floor + 0.16,
+        1.94, 0.11, 0.11, M_DARK_STEEL, bevel=0.01)
 
 # Cilindro hidraulico telescopico central de 3 etapas (empuja la placa eyectora)
-add_cyl_between('eject_cyl_1', (0.42, in_y0 + 0.08, in_z_floor + 0.86),
-                (0.42, eject_y - 0.50, in_z_floor + 0.86), 0.088, M_HYD_BARREL)
-add_cyl_between('eject_cyl_2', (0.42, eject_y - 0.52, in_z_floor + 0.86),
-                (0.42, eject_y - 0.22, in_z_floor + 0.86), 0.062, M_CHROME)
-add_cyl_between('eject_cyl_3', (0.42, eject_y - 0.24, in_z_floor + 0.86),
-                (0.42, eject_y - 0.04, in_z_floor + 0.86), 0.042, M_CHROME)
-add_cyl_between('eject_collar', (0.42, eject_y - 0.54, in_z_floor + 0.86),
-                (0.42, eject_y - 0.46, in_z_floor + 0.86), 0.098, M_BRASS)
+cyl_z = in_z_floor + 0.68
+add_cyl_between('eject_cyl_1', (-0.05, in_y0 + 0.06, cyl_z), (-0.05, eject_y - 0.48, cyl_z), 0.092, M_HYD_BARREL)
+add_cyl_between('eject_collar', (-0.05, eject_y - 0.50, cyl_z), (-0.05, eject_y - 0.44, cyl_z), 0.105, M_BRASS)
+add_cyl_between('eject_cyl_2', (-0.05, eject_y - 0.44, cyl_z), (-0.05, eject_y - 0.22, cyl_z), 0.064, M_CHROME)
+add_cyl_between('eject_cyl_3', (-0.05, eject_y - 0.22, cyl_z), (-0.05, eject_y - 0.04, cyl_z), 0.042, M_CHROME)
 
-# Placa compactadora interna articulada (pala de prensa visible en la tolva trasera)
-pivot_y = in_y1 - 1.28
-pivot_z = in_z_floor + 1.48
+# Pala compactadora interna articulada (posicionada EN ESPACIO LOCAL de press_pivot -> nunca sale del techo!)
+pivot_y = in_y1 - 0.92
+pivot_z = in_z_floor + 1.18  # ~2.80 m (techo interior ~3.02 m -> 22 cm de margen!)
 press_pivot = D.objects.new('press_pivot', None)
-press_pivot.location = (0.36, pivot_y, pivot_z)
+press_pivot.location = (-0.05, pivot_y, pivot_z)
 col_int.objects.link(press_pivot)
 
-# Brazo / pala de compactacion
-pala = add_box('press_blade', 0.36, pivot_y + 0.18, pivot_z - 0.62,
-               0.98, 0.14, 1.05, M_STEEL_PLATE, bevel=0.018, rot=(math.radians(-18), 0, 0))
-pala_lip = add_box('press_lip', 0.36, pivot_y + 0.34, pivot_z - 1.06,
-                   1.00, 0.22, 0.12, M_CUT_RIM, bevel=0.012, rot=(math.radians(-18), 0, 0))
-pala.parent = press_pivot; pala.matrix_parent_inverse = press_pivot.matrix_world.inverted()
-pala_lip.parent = press_pivot; pala_lip.matrix_parent_inverse = press_pivot.matrix_world.inverted()
+# Hijos en coordenadas LOCALES respecto a press_pivot
+add_box('press_blade', 0.0, 0.10, -0.46, 1.90, 0.13, 0.88, M_STEEL_PLATE, bevel=0.016,
+        rot=(math.radians(-16), 0, 0), parent=press_pivot)
+add_box('press_lip', 0.0, 0.22, -0.86, 1.92, 0.20, 0.10, M_CUT_RIM, bevel=0.012,
+        rot=(math.radians(-16), 0, 0), parent=press_pivot)
+add_box('press_hinge', 0.0, 0.0, 0.0, 2.02, 0.16, 0.16, M_DARK_STEEL, bevel=0.015, parent=press_pivot)
+add_cyl_between('press_pin', (-1.04, 0, 0), (1.04, 0, 0), 0.042, M_BRASS)
+D.objects['press_pin'].location = (0, 0, 0)
+D.objects['press_pin'].rotation_euler = (0, math.pi * 0.5, 0)
+D.objects['press_pin'].parent = press_pivot
 
-# Cilindro hidraulico superior visible que empuja la pala de compactacion (animado por frame)
-cyl_top_anchor = Vector((0.02, pivot_y - 0.85, pivot_z + 0.18))
-cyl_rod_anchor_local = Vector((-0.34, 0.16, -0.34))  # respecto a press_pivot
+# Cilindro hidraulico superior animado (unida a una viga en el techo y al punto medio de la pala)
+cyl_top_anchor = Vector((-0.45, pivot_y - 0.78, in_z_ceil - 0.16))
+cyl_rod_anchor_local = Vector((-0.40, 0.10, -0.34))
+bpy.context.view_layer.update()
 hyd_barrel_top = add_cyl_between('press_hyd_barrel', cyl_top_anchor,
-                                 (0.02, pivot_y - 0.15, pivot_z - 0.05), 0.068, M_HYD_BARREL)
-hyd_rod_top = add_cyl_between('press_hyd_rod', (0.02, pivot_y - 0.30, pivot_z),
-                              press_pivot.matrix_world @ cyl_rod_anchor_local, 0.038, M_CHROME)
-# Tubos de manguera hidraulica rigidos (detalle industrial)
-add_cyl_between('hyd_line_1', (0.02, in_y0 + 0.15, in_z_ceil - 0.12),
-                (0.02, pivot_y - 0.85, in_z_ceil - 0.12), 0.018, M_BRASS, segs=12)
-add_cyl_between('hyd_line_2', (0.02, in_y0 + 0.15, in_z_ceil - 0.20),
-                (0.02, pivot_y - 0.85, in_z_ceil - 0.20), 0.018, M_DARK_STEEL, segs=12)
+                                 (-0.45, pivot_y - 0.20, pivot_z - 0.02), 0.064, M_HYD_BARREL)
+hyd_rod_top = add_cyl_between('press_hyd_rod', (-0.45, pivot_y - 0.40, pivot_z - 0.05),
+                              press_pivot.matrix_world @ cyl_rod_anchor_local, 0.036, M_CHROME)
+add_cyl_between('hyd_line_1', (-0.45, in_y0 + 0.08, in_z_ceil - 0.09),
+                (-0.45, pivot_y - 0.76, in_z_ceil - 0.09), 0.018, M_BRASS, segs=12)
+add_cyl_between('hyd_line_2', (-0.45, in_y0 + 0.08, in_z_ceil - 0.16),
+                (-0.45, pivot_y - 0.76, in_z_ceil - 0.16), 0.016, M_DARK_STEEL, segs=12)
 
-# --- RESIDUOS REALISTAS (bolsas arrugadas esculpidas + cajas de carton prensadas) ---
+# --- RESIDUOS ESCULPIDOS (bolsas negras/azules/verdes + cajas de carton) ---
 random.seed(42)
 waste_objs = []
 def add_trash_bag(name, loc, scale, mat, seed):
@@ -432,12 +412,12 @@ def add_trash_bag(name, loc, scale, mat, seed):
         p = v.co
         bump = (math.sin(p.x*5.2+seed) * math.cos(p.y*4.7-seed) * 0.14
                 + math.sin(p.z*8.1+p.x*4.3) * 0.07
-                + rng.uniform(-0.035, 0.035))
+                + rng.uniform(-0.03, 0.03))
         v.co = Vector((p.x * scale[0] * (1 + bump),
                        p.y * scale[1] * (1 + bump),
                        p.z * scale[2] * (1 + bump * 0.8)))
         if v.co.z < -scale[2] * 0.55:
-            v.co.z = -scale[2] * 0.55  # apoyo plano en el suelo
+            v.co.z = -scale[2] * 0.55
     me = D.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -447,28 +427,28 @@ def add_trash_bag(name, loc, scale, mat, seed):
     o.location = loc
     o.data.materials.append(mat)
     col_int.objects.link(o)
-    waste_objs.append((o, Vector(loc), Vector(scale)))
+    waste_objs.append((o, Vector(loc)))
     return o
 
-# Monton compactado entre la placa eyectora y la pala de prensa
 bag_specs = [
-    (0.18, eject_y + 0.55, in_z_floor + 0.28, (0.28, 0.30, 0.26), M_BAG_BLK, 1),
-    (0.55, eject_y + 0.62, in_z_floor + 0.30, (0.30, 0.32, 0.28), M_BAG_BLU, 2),
-    (0.32, eject_y + 0.98, in_z_floor + 0.26, (0.32, 0.28, 0.24), M_BAG_BLK, 3),
-    (0.68, eject_y + 1.05, in_z_floor + 0.32, (0.28, 0.30, 0.29), M_BAG_BLK, 4),
-    (0.24, eject_y + 0.78, in_z_floor + 0.62, (0.26, 0.27, 0.23), M_BAG_BLU, 5),
-    (0.54, eject_y + 0.88, in_z_floor + 0.66, (0.25, 0.26, 0.22), M_BAG_BLK, 6),
-    (0.36, eject_y + 1.32, in_z_floor + 0.25, (0.29, 0.28, 0.23), M_BAG_BLK, 7),
-    (0.62, eject_y + 1.40, in_z_floor + 0.28, (0.27, 0.27, 0.25), M_BAG_BLU, 8),
-    (0.40, eject_y + 1.18, in_z_floor + 0.56, (0.24, 0.26, 0.20), M_BAG_BLK, 9),
+    (-0.55, eject_y + 0.48, in_z_floor + 0.25, (0.28, 0.29, 0.25), M_BAG_BLK, 1),
+    (-0.10, eject_y + 0.55, in_z_floor + 0.27, (0.31, 0.30, 0.26), M_BAG_BLU, 2),
+    ( 0.38, eject_y + 0.52, in_z_floor + 0.26, (0.29, 0.30, 0.26), M_BAG_BLK, 3),
+    (-0.42, eject_y + 0.96, in_z_floor + 0.25, (0.30, 0.27, 0.24), M_BAG_GRN, 4),
+    ( 0.08, eject_y + 1.00, in_z_floor + 0.28, (0.32, 0.30, 0.28), M_BAG_BLK, 5),
+    (-0.48, eject_y + 0.72, in_z_floor + 0.58, (0.26, 0.25, 0.22), M_BAG_BLU, 6),
+    (-0.02, eject_y + 0.78, in_z_floor + 0.62, (0.25, 0.26, 0.22), M_BAG_BLK, 7),
+    (-0.28, eject_y + 1.38, in_z_floor + 0.24, (0.28, 0.28, 0.23), M_BAG_BLK, 8),
+    ( 0.22, eject_y + 1.42, in_z_floor + 0.25, (0.27, 0.26, 0.24), M_BAG_BLU, 9),
+    (-0.32, eject_y + 1.18, in_z_floor + 0.52, (0.24, 0.24, 0.20), M_BAG_GRN, 10),
+    (-0.66, eject_y + 1.25, in_z_floor + 0.24, (0.24, 0.25, 0.22), M_BAG_BLK, 11),
 ]
 for i, (bx, by, bz, bs, bm_mat, sd) in enumerate(bag_specs):
     add_trash_bag(f'bag_{i}', (bx, by, bz), bs, bm_mat, sd)
 
-# Algunas cajas de carton y papel aplastados
-add_box('card_1', 0.48, eject_y + 0.42, in_z_floor + 0.55, 0.38, 0.28, 0.22, M_CARD, bevel=0.01, rot=(0.12, -0.08, 0.35))
-add_box('card_2', 0.18, eject_y + 1.18, in_z_floor + 0.50, 0.32, 0.30, 0.18, M_CARD, bevel=0.01, rot=(-0.15, 0.18, -0.22))
-add_box('paper_1', 0.42, eject_y + 0.90, in_z_floor + 0.82, 0.24, 0.18, 0.05, M_PAPER, bevel=0.005, rot=(0.22, 0.1, 0.5))
+add_box('card_1', -0.25, eject_y + 0.36, in_z_floor + 0.52, 0.38, 0.26, 0.22, M_CARD, bevel=0.01, rot=(0.12, -0.08, 0.35))
+add_box('card_2', -0.58, eject_y + 1.05, in_z_floor + 0.48, 0.32, 0.28, 0.18, M_CARD, bevel=0.01, rot=(-0.15, 0.16, -0.22))
+add_box('paper_1', -0.18, eject_y + 0.85, in_z_floor + 0.78, 0.24, 0.18, 0.05, M_PAPER, bevel=0.005, rot=(0.20, 0.1, 0.45))
 
 # --- SUELO DE ASFALTO 2K PBR ---
 bm_g = bmesh.new()
@@ -477,11 +457,10 @@ me_g = D.meshes.new('v3_ground')
 bm_g.to_mesh(me_g)
 bm_g.free()
 o_g = D.objects.new('v3_ground', me_g)
-o_g.location = (0.0, 0.0, 0.0)
 o_g.data.materials.append(M_ASPH)
 S.collection.objects.link(o_g)
 
-# --- MUNDO: HDRI calle real atenuado + fondo pizarra limpio (Mustard/Animagraffs) ---
+# --- MUNDO ---
 W = D.worlds.new('v3_world')
 W.use_nodes = True
 tw = W.node_tree
@@ -492,9 +471,9 @@ mp_w.inputs['Rotation'].default_value = (0, 0, math.radians(125))
 env_w = tw.nodes.new('ShaderNodeTexEnvironment')
 env_w.image = D.images.load(hdri_path, check_existing=True)
 bg_lit = tw.nodes.new('ShaderNodeBackground')
-bg_lit.inputs[1].default_value = 0.26
+bg_lit.inputs[1].default_value = 0.30
 bg_cam = tw.nodes.new('ShaderNodeBackground')
-bg_cam.inputs[0].default_value = (0.020, 0.030, 0.044, 1.0)
+bg_cam.inputs[0].default_value = (0.022, 0.032, 0.048, 1.0)
 bg_cam.inputs[1].default_value = 1.0
 lp = tw.nodes.new('ShaderNodeLightPath')
 mix_w = tw.nodes.new('ShaderNodeMixShader')
@@ -520,28 +499,23 @@ def add_area(name, loc, tgt, power, size, color):
     S.collection.objects.link(lo)
     return lo
 
-# Sol rasante suave
 sd = D.lights.new('sun_key', 'SUN')
-sd.energy = 1.6
-sd.color = (1.0, 0.91, 0.80)
-sd.angle = math.radians(2.0)
+sd.energy = 1.75
+sd.color = (1.0, 0.92, 0.82)
+sd.angle = math.radians(2.2)
 so = D.objects.new('sun_key', sd)
-so.rotation_euler = (math.radians(46), 0, math.radians(-38))
+so.rotation_euler = (math.radians(44), 0, math.radians(-42))
 S.collection.objects.link(so)
 
-# Interior calido ambar dentro del corte
-mid_y = (in_y0 + in_y1) * 0.5
-add_area('int_warm_1', (-1.85, eject_y + 0.55, 2.75), (0.35, eject_y + 0.70, 2.05), 260, 1.5, (1.0, 0.76, 0.44))
-add_area('int_warm_2', (-1.85, pivot_y + 0.15, 2.65), (0.35, pivot_y + 0.10, 2.05), 240, 1.3, (1.0, 0.72, 0.38))
-# Recorte frio azulado desde arriba-atras
-add_area('rim_cool', (3.6, 3.2, 5.2), (0.0, 0.2, 1.9), 420, 2.2, (0.48, 0.74, 1.0))
-# Relleno suave para cabina y neumaticos
-add_area('cab_fill', (-4.2, -5.6, 2.4), (-0.2, -2.5, 1.6), 145, 2.6, (0.76, 0.86, 1.0))
-add_area('undercarriage', (-2.8, 0.4, 0.55), (0.0, 0.4, 0.75), 42, 2.0, (0.74, 0.84, 1.0))
+add_area('int_warm_1', (-2.4, eject_y + 0.55, 2.55), (0.2, eject_y + 0.70, 2.05), 320, 1.8, (1.0, 0.78, 0.48))
+add_area('int_warm_2', (-2.4, pivot_y - 0.15, 2.50), (0.2, pivot_y + 0.05, 2.05), 290, 1.5, (1.0, 0.74, 0.42))
+add_area('rim_cool', (4.2, 3.6, 5.4), (0.0, 0.2, 1.9), 480, 2.4, (0.50, 0.76, 1.0))
+add_area('cab_fill', (-5.0, -6.2, 2.5), (-0.2, -2.5, 1.6), 190, 2.8, (0.78, 0.88, 1.0))
+add_area('undercarriage', (-3.2, 0.5, 0.58), (0.0, 0.5, 0.72), 55, 2.2, (0.76, 0.86, 1.0))
 
 # --- CAMARA ---
 cam_d = D.cameras.new('cam_v3')
-cam_d.lens = 35.0
+cam_d.lens = 34.0
 cam_d.clip_start = 0.1
 cam_d.clip_end = 250.0
 cam_d.dof.use_dof = True
@@ -564,11 +538,10 @@ c.transmission_bounces = 3
 c.sample_clamp_indirect = 8
 S.view_settings.view_transform = 'AgX'
 S.view_settings.look = 'AgX - Punchy'
-S.view_settings.exposure = 0.18
+S.view_settings.exposure = 0.22
 S.render.use_motion_blur = os.environ.get('MB', '1') == '1'
 S.render.motion_blur_shutter = 0.40
 
-# --- Animacion por fotograma (prensa + cilindro + camara + pulso de balizas) ---
 def update_cyl(obj, p0, p1):
     if obj is None:
         return
@@ -581,42 +554,31 @@ def set_frame_state(f):
     p = f / max(1, TOTAL - 1)
     ep = p * p * (3 - 2 * p)
 
-    # Balanceo suave de la pala compactadora empujando la basura hacia delante
-    swing = math.radians(-10.0 + 48.0 * (p ** 1.05))
+    # Balanceo de la pala compactadora (empuja suavemente hacia -Y sin salir de la caja)
+    swing = math.radians(-12.0 + 46.0 * (p ** 1.05))
     press_pivot.rotation_euler = (swing, 0.0, 0.0)
     bpy.context.view_layer.update()
 
-    # Actualizar barra cromada telescopica conectada a la pala
     tip = press_pivot.matrix_world @ cyl_rod_anchor_local
-    update_cyl(hyd_barrel_top, cyl_top_anchor, cyl_top_anchor.lerp(tip, 0.56))
+    update_cyl(hyd_barrel_top, cyl_top_anchor, cyl_top_anchor.lerp(tip, 0.58))
     update_cyl(hyd_rod_top, cyl_top_anchor.lerp(tip, 0.30), tip)
 
-    # Tambien mover el nodo Packer nativo del GLB sutilmente en sintonia
-    if packer_obj:
-        if packer_rot_mode == 'QUATERNION' and packer_base_quat is not None:
-            packer_obj.rotation_quaternion = packer_base_quat
-        else:
-            packer_obj.rotation_euler = Euler((packer_base_rot.x + math.radians(18.0 * ep),
-                                               packer_base_rot.y, packer_base_rot.z), 'XYZ')
+    comp = max(0.0, (p - 0.32) / 0.68)
+    for o, base_loc in waste_objs:
+        o.location.y = base_loc.y - 0.16 * comp * (1.0 if base_loc.y > eject_y + 0.9 else 0.35)
 
-    # Pequeña compresion de las bolsas de basura cuando entra la pala
-    comp = max(0.0, (p - 0.35) / 0.65)
-    for o, base_loc, _ in waste_objs:
-        o.location.y = base_loc.y - 0.14 * comp * (1.0 if base_loc.y > eject_y + 0.9 else 0.35)
-
-    # Pulso ambar de la baliza superior
     beacon_mat = D.materials.get('Beacon')
     if beacon_mat and beacon_mat.use_nodes:
         bsdf = next((n for n in beacon_mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
         if bsdf:
-            bsdf.inputs['Emission Strength'].default_value = 5.0 + 7.0 * (0.5 + 0.5 * math.sin(f * 0.45))
+            bsdf.inputs['Emission Strength'].default_value = 5.0 + 8.0 * (0.5 + 0.5 * math.sin(f * 0.45))
 
-    # Arco de camara 3/4 limpio mostrando cabina + lateral abierto + mecanismo + ruedas
-    loc = Vector((-6.85, -4.95, 2.75)).lerp(Vector((-5.25, -2.55, 2.38)), ep)
-    tgt = Vector((0.05, 0.35, 1.88)).lerp(Vector((0.10, 0.78, 1.98)), ep)
+    # Encuadre 3/4 amplio con aire por los 4 lados (cabina + corte + ruedas + trasera)
+    loc = Vector((-8.85, -6.10, 2.85)).lerp(Vector((-7.15, -3.45, 2.48)), ep)
+    tgt = Vector((-0.05, 0.15, 1.78)).lerp(Vector((0.05, 0.58, 1.88)), ep)
     cam.location = loc
     cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.lens = 35.0 + 4.0 * ep
+    cam.data.lens = 34.0 + 3.5 * ep
     cam.data.dof.focus_distance = (tgt - loc).length
 
 rx, ry = map(int, os.environ.get('RES', '1280x720').split('x'))

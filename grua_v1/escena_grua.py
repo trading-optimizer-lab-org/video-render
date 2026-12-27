@@ -129,8 +129,9 @@ MAT_NEW_MAST = make_pbr_tex('MAT_NEW_MAST', 'rust_diff', 'rust_rough', 'rust_nor
 MAT_DARK_STEEL = make_pbr_tex('MAT_DARK_STEEL', 'rust_diff', 'rust_rough', 'rust_nor', scale=0.75, rough_mult=0.76, tint=(0.14, 0.17, 0.21), tint_fac=0.82, metal_val=0.88, nor_strength=0.22)
 MAT_BORE_DARK = make_solid('MAT_BORE_DARK', (0.015, 0.018, 0.022), metallic=0.2, rough=0.85)
 MAT_CHROME = make_solid('MAT_CHROME', (0.88, 0.90, 0.92), metallic=1.0, rough=0.10)
-MAT_PIN_HERO = make_solid('MAT_PIN_HERO', (0.14, 0.72, 0.90), metallic=0.92, rough=0.18, coat=0.28)
-MAT_SLEEVE_AMBER = make_solid('MAT_SLEEVE_AMBER', (0.96, 0.50, 0.06), metallic=0.72, rough=0.24, coat=0.18)
+MAT_PIN_HERO = make_solid('MAT_PIN_HERO', (0.20, 0.48, 0.64), metallic=0.90, rough=0.28, coat=0.08)
+MAT_SLEEVE_AMBER = make_solid('MAT_SLEEVE_AMBER', (0.82, 0.42, 0.10), metallic=0.68, rough=0.34, coat=0.08)
+MAT_FACADE = make_pbr_tex('MAT_FACADE', 'asph_diff', 'asph_rough', 'asph_nor', scale=0.22, rough_mult=0.92, tint=(0.30, 0.33, 0.36), tint_fac=0.72, nor_strength=0.28)
 MAT_GLASS = make_solid('MAT_GLASS', (0.84, 0.91, 0.96), metallic=0.0, rough=0.04, trans=0.92, ior=1.50)
 
 def get_col(name):
@@ -271,20 +272,27 @@ for mat in D.materials:
             bsdf.inputs['Coat Weight'].default_value = 0.25
 
 slew_obj = D.objects.get('Slew')
-add_beveled_box('B1_Ground', (260, 260, 0.4), (0, 0, -0.2), COL_B1, MAT_ASPH, bevel=0)
+add_beveled_box('B1_Ground', (280, 280, 0.4), (0, 0, -0.2), COL_B1, MAT_ASPH, bevel=0)
 add_beveled_box('B1_Pad', (10, 10, 0.45), (0, 0, 0.22), COL_B1, MAT_CONC, bevel=0.04)
-add_beveled_box('B1_Core', (15, 13, crane_h * 0.56), (-16, 9, crane_h * 0.28), COL_B1, MAT_CONC, bevel=0.06)
+add_beveled_box('B1_Core', (15, 13, crane_h * 0.54), (-16, 9, crane_h * 0.27), COL_B1, MAT_CONC, bevel=0.06)
 for fl in range(1, 7):
-    add_beveled_box(f'B1_Slab_{fl}', (20, 17, 0.40), (-16, 9, fl * (crane_h * 0.08)), COL_B1, MAT_CONC, bevel=0.03)
-for i, (bx, by, bw, bd, bh) in enumerate([(-42, 55, 18, 16, 48), (28, 62, 22, 18, 42), (52, 42, 14, 14, 32)]):
-    add_beveled_box(f'B1_City_{i}', (bw, bd, bh), (bx, by, bh/2), COL_B1, MAT_DARK_STEEL, bevel=0.05)
+    add_beveled_box(f'B1_Slab_{fl}', (20, 17, 0.42), (-16, 9, fl * (crane_h * 0.078)), COL_B1, MAT_CONC, bevel=0.03)
+# Site context blocks + subtle concrete skyline (NO black monoliths!)
+for i, (bx, by, bw, bd, bh) in enumerate([
+    (-52, 62, 22, 18, 42), (-18, 78, 28, 20, 52), (24, 70, 24, 18, 36),
+    (56, 54, 18, 16, 28), (-68, 30, 16, 20, 24), (44, 18, 14, 12, 16),
+]):
+    add_beveled_box(f'B1_City_{i}', (bw, bd, bh), (bx, by, bh/2), COL_B1, MAT_FACADE, bevel=0.08)
+for i in range(3):
+    add_beveled_box(f'B1_Stack_{i}', (4.2, 2.2, 2.4), (10 + i * 5.2, -6, 1.2), COL_B1, MAT_CONC, bevel=0.04)
 
 # =========================================================================
 # B2: MECANICA DE TREPADO (X = 200m)
 # =========================================================================
 OX2 = 200.0
 COL_B2 = get_col('SCENE_B2')
-add_beveled_box('B2_Floor', (60, 60, 0.4), (OX2, 0, -0.2), COL_B2, MAT_ASPH, bevel=0)
+# Mast extends down out of frame (high-altitude overcast view, NO dark floor right under the cage!)
+build_lattice_section('B2_Mast_Sub', COL_B2, MAT_MAST_FIXED, origin=(OX2, 0, -3.0))
 build_lattice_section('B2_Mast_0', COL_B2, MAT_MAST_FIXED, origin=(OX2, 0, 0.0))
 build_lattice_section('B2_Mast_1', COL_B2, MAT_MAST_FIXED, origin=(OX2, 0, 3.0))
 
@@ -305,6 +313,7 @@ B2_CAGE.location = (OX2, 0, 3.0)
 COL_B2.objects.link(B2_CAGE)
 cw, ch = 2.65, 3.85
 hc = cw / 2.0
+# Open-front telescoping cage: side/back columns + front open slot so new mast slides cleanly inside with ZERO clipping
 for sx in (-hc, hc):
     for sy in (-hc, hc):
         add_beveled_box('B2_CageCol', (0.18, 0.18, ch), (sx, sy, ch/2.0), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
@@ -312,18 +321,17 @@ for zf in (0.14, ch - 0.14):
     add_beveled_box('B2_BeamBack', (cw + 0.16, 0.22, 0.26), (0, hc, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
     add_beveled_box('B2_BeamLeft', (0.22, cw + 0.16, 0.26), (-hc, 0, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
     add_beveled_box('B2_BeamRight', (0.22, cw + 0.16, 0.26), (hc, 0, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
-    if zf > 1.0:
-        add_beveled_box('B2_BeamFrontTop', (cw + 0.16, 0.22, 0.26), (0, -hc, zf), COL_B2, MAT_CAGE_YELLOW, bevel=0.015, parent=B2_CAGE)
-for sx in (-0.95, 0.95):
-    add_cyl(f'B2_RamBody_{sx}', 0.11, 2.2, (sx, -hc - 0.22, 1.4), COL_B2, MAT_DARK_STEEL, segs=24, bevel=0.01, parent=B2_CAGE)
-    add_cyl(f'B2_RamRod_{sx}', 0.068, 2.5, (sx, -hc - 0.22, 2.95), COL_B2, MAT_CHROME, segs=24, bevel=0.008, parent=B2_CAGE)
-    add_cyl(f'B2_RamCollar_{sx}', 0.15, 0.22, (sx, -hc - 0.22, 2.52), COL_B2, MAT_SLEEVE_AMBER, segs=24, bevel=0.01, parent=B2_CAGE)
+# Overhead monorail beam shifted cleanly ABOVE the incoming mast top (zero collision with B2_NewMast!)
+for sx in (-hc + 0.05, hc - 0.05):
+    add_cyl(f'B2_RamBody_{sx}', 0.11, 2.2, (sx, -hc - 0.28, 1.4), COL_B2, MAT_DARK_STEEL, segs=24, bevel=0.01, parent=B2_CAGE)
+    add_cyl(f'B2_RamRod_{sx}', 0.068, 2.5, (sx, -hc - 0.28, 2.95), COL_B2, MAT_CHROME, segs=24, bevel=0.008, parent=B2_CAGE)
+    add_cyl(f'B2_RamCollar_{sx}', 0.15, 0.22, (sx, -hc - 0.28, 2.52), COL_B2, MAT_SLEEVE_AMBER, segs=24, bevel=0.01, parent=B2_CAGE)
 add_beveled_box('B2_Walk', (0.7, cw + 0.4, 0.08), (hc + 0.35, 0, 0.25), COL_B2, MAT_DARK_STEEL, bevel=0.008, parent=B2_CAGE)
 
-B2_NEW = build_lattice_section('B2_NewMast', COL_B2, MAT_NEW_MAST, width=1.76, height=2.94, origin=(OX2, -4.6, 6.03))
-add_area('B2_WarmKey', (OX2 + 0.8, -4.2, 7.2), (OX2, 0.0, 5.8), 950, (1.0, 0.74, 0.40), 3.6, COL_B2)
-add_area('B2_CoolRim', (OX2 - 7.5, 5.0, 10.5), (OX2, 0.0, 5.8), 1100, (0.58, 0.76, 1.0), 5.0, COL_B2)
-add_area('B2_Fill', (OX2 + 6.5, -6.5, 4.8), (OX2, 0.0, 4.8), 420, (0.85, 0.90, 1.0), 4.0, COL_B2)
+B2_NEW = build_lattice_section('B2_NewMast', COL_B2, MAT_NEW_MAST, width=1.74, height=2.92, origin=(OX2, -4.6, 6.04))
+add_area('B2_WarmKey', (OX2 + 2.4, -5.5, 8.2), (OX2, 0.0, 5.8), 750, (1.0, 0.84, 0.64), 4.2, COL_B2)
+add_area('B2_CoolRim', (OX2 - 7.5, 5.0, 10.5), (OX2, 0.0, 5.8), 1150, (0.68, 0.80, 0.96), 5.5, COL_B2)
+add_area('B2_Fill', (OX2 + 6.5, -6.5, 4.8), (OX2, 0.0, 4.8), 480, (0.86, 0.90, 0.96), 4.5, COL_B2)
 
 # =========================================================================
 # B3: MACRO DE UNION Y PASADORES CON AGUJERO REAL (X = 400m)
@@ -366,9 +374,9 @@ for bx in (-0.34, 0.34):
     for by in (-0.34, 0.34):
         add_cyl(f'B3_Bolt_{bx}_{by}', 0.044, 0.28, (OX3 + bx, by, 0.46), COL_B3, MAT_CHROME, segs=6, bevel=0.004)
 
-add_area('B3_WarmShear', (OX3 + 1.8, -1.9, 1.55), (OX3, 0.0, 0.90), 280, (1.0, 0.68, 0.32), 1.6, COL_B3)
-add_area('B3_CoolRim', (OX3 - 2.8, 1.2, 2.5), (OX3, 0.0, 0.95), 420, (0.55, 0.78, 1.0), 2.2, COL_B3)
-add_area('B3_TopSoft', (OX3, -3.0, 3.6), (OX3, 0.0, 0.90), 210, (0.90, 0.94, 1.0), 2.8, COL_B3)
+add_area('B3_WarmShear', (OX3 + 2.2, -2.4, 1.85), (OX3, 0.0, 0.90), 220, (1.0, 0.82, 0.62), 2.4, COL_B3)
+add_area('B3_CoolRim', (OX3 - 3.0, 1.4, 2.6), (OX3, 0.0, 0.95), 320, (0.64, 0.80, 0.96), 3.0, COL_B3)
+add_area('B3_TopSoft', (OX3, -3.2, 3.8), (OX3, 0.0, 0.90), 190, (0.88, 0.92, 0.96), 3.4, COL_B3)
 
 # --- Mundo HDRI real para reflexion + fondo limpio gris-azul nublado para camara (sin arboles gigantes!) ---
 world = D.worlds.new('World')
@@ -409,35 +417,35 @@ def set_frame(f):
     COL_B3.hide_render = (f < 192)
     if f < 96:
         u = f / 95.0
-        w_bg_env.inputs['Strength'].default_value = 1.0
-        w_bg_cam.inputs['Color'].default_value = (0.48, 0.52, 0.57, 1.0)
-        w_bg_cam.inputs['Strength'].default_value = 1.0
-        if slew_obj: slew_obj.rotation_euler.z = 0.18 * math.sin(u * math.pi * 0.8)
-        pos = Vector((38.0 - 6.0 * smooth(u), -48.0 + 6.0 * smooth(u), 10.5 + 2.5 * smooth(u)))
-        tgt = Vector((2.0, 0.0, crane_h * 0.60))
+        w_bg_env.inputs['Strength'].default_value = 0.95
+        w_bg_cam.inputs['Color'].default_value = (0.48, 0.52, 0.56, 1.0)
+        w_bg_cam.inputs['Strength'].default_value = 0.95
+        if slew_obj: slew_obj.rotation_euler.z = 0.14 * math.sin(u * math.pi * 0.7)
+        pos = Vector((42.0 - 5.0 * smooth(u), -46.0 + 5.0 * smooth(u), 9.5 + 2.2 * smooth(u)))
+        tgt = Vector((-1.0, 2.0, crane_h * 0.56))
         cam_data.lens = 34.0
         cam_data.dof.aperture_fstop = 8.0
         cam_data.dof.focus_distance = (tgt - pos).length
     elif f < 192:
         u = (f - 96) / 95.0
-        w_bg_env.inputs['Strength'].default_value = 0.25
-        w_bg_cam.inputs['Color'].default_value = (0.09, 0.11, 0.14, 1.0)
-        w_bg_cam.inputs['Strength'].default_value = 1.0
+        w_bg_env.inputs['Strength'].default_value = 0.72
+        w_bg_cam.inputs['Color'].default_value = (0.36, 0.40, 0.45, 1.0)
+        w_bg_cam.inputs['Strength'].default_value = 0.92
         lift = smooth(min(1.0, u / 0.45)) * 2.95
         slide = smooth(max(0.0, min(1.0, (u - 0.35) / 0.55)))
         B2_UPPER.location = (OX2, 0, 6.0 + lift)
         B2_CAGE.location = (OX2, 0, 3.0 + lift)
-        B2_NEW.location = (OX2, -5.0 * (1.0 - slide), 6.03)
-        pos = Vector((OX2 + 10.8 - 1.6 * smooth(u), -13.8 + 1.4 * smooth(u), 7.6 + 1.4 * smooth(u)))
+        B2_NEW.location = (OX2, -5.0 * (1.0 - slide), 6.04)
+        pos = Vector((OX2 + 10.6 - 1.4 * smooth(u), -14.2 + 1.2 * smooth(u), 7.8 + 1.2 * smooth(u)))
         tgt = Vector((OX2 - 0.4, -0.8, 6.6 + 0.30 * lift))
         cam_data.lens = 36.0
         cam_data.dof.aperture_fstop = 5.6
         cam_data.dof.focus_distance = (tgt - pos).length
     else:
         u = (f - 192) / 95.0
-        w_bg_env.inputs['Strength'].default_value = 0.18
-        w_bg_cam.inputs['Color'].default_value = (0.07, 0.09, 0.12, 1.0)
-        w_bg_cam.inputs['Strength'].default_value = 1.0
+        w_bg_env.inputs['Strength'].default_value = 0.42
+        w_bg_cam.inputs['Color'].default_value = (0.24, 0.28, 0.32, 1.0)
+        w_bg_cam.inputs['Strength'].default_value = 0.90
         pull = smooth(min(1.0, u / 0.58))
         gust = smooth(max(0.0, (u - 0.48) / 0.52))
         shudder = 0.012 * math.sin(u * 42.0) * gust

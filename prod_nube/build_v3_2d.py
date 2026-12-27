@@ -191,7 +191,19 @@ def build_cards() -> dict[str, str]:
         </div>""",
         "document.getElementById('tl').style.width=(easeOut(t/(dur*0.75))*100).toFixed(1)+'%';",
         "HISTORICAL ASTM C94 READY-MIX LIMIT")
-    C["50"] = C["07"].replace("90 Minutes or 300 Revolutions", "Whichever Limit Arrives First").replace("CHEMICAL CLOCK · 00:25", "DUAL CUTOFF RULE")
+    C["50"] = page("DUAL CUTOFF RULE", "Whichever Limit Arrives First", "HARD STOP", "#EF4444",
+        """<div style="width:1520px;display:flex;flex-direction:column;gap:42px;">
+          <div class="panel" style="border-left:10px solid #EF4444;">
+            <div style="display:flex;justify-content:space-between;font-size:30px;font-weight:800;margin-bottom:16px;"><span>ELAPSED TIME (HOT DAY)</span><span style="color:#EF4444;font-family:JetBrains Mono,monospace;" id="dt1">0 / 90 min</span></div>
+            <div style="height:44px;background:#1E293B;border-radius:12px;overflow:hidden;"><div id="db1" style="height:100%;width:0%;background:#EF4444;"></div></div>
+          </div>
+          <div class="panel" style="border-left:10px solid #F59E0B;">
+            <div style="display:flex;justify-content:space-between;font-size:30px;font-weight:800;margin-bottom:16px;"><span>DRUM REVOLUTIONS (TRAFFIC JAM)</span><span style="color:#F59E0B;font-family:JetBrains Mono,monospace;" id="dt2">0 / 300 revs</span></div>
+            <div style="height:44px;background:#1E293B;border-radius:12px;overflow:hidden;"><div id="db2" style="height:100%;width:0%;background:#F59E0B;"></div></div>
+          </div>
+        </div>""",
+        "const q1=easeOut(t/(dur*0.6));const q2=easeOut(t/(dur*0.8));document.getElementById('db1').style.width=(q1*100).toFixed(1)+'%';document.getElementById('db2').style.width=(q2*82).toFixed(1)+'%';document.getElementById('dt1').textContent=Math.round(90*q1)+' / 90 min';document.getElementById('dt2').textContent=Math.round(246*q2)+' / 300 revs';",
+        "BENCHMARK: ASTM C94 / C94M — FIRST LIMIT TRIGGERS REJECTION")
     C["52"] = page("ROTATION SPEED ZONES", "High Blend Speed vs Low Transit Agitation", "RPM SHIFT", "#38BDF8",
         """<div style="display:flex;gap:64px;width:100%;max-width:1480px;">
           <div class="panel" style="flex:1;border-top:8px solid #F59E0B;text-align:center;"><div style="font-family:JetBrains Mono,monospace;font-size:84px;font-weight:800;color:#F59E0B;">12–18</div><div style="font-size:28px;color:#E2E8F0;margin-top:10px;">RPM · Batch Plant Mixing</div></div>

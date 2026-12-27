@@ -59,10 +59,10 @@ html, body {
 }
 .kpi-lbl { font-size: 20px; color: #94A3B8; margin-top: 8px; }
 .footer {
-  position: absolute; bottom: 34px; left: 76px; right: 76px;
+  position: absolute; bottom: 32px; left: 76px; right: 76px;
   display: flex; justify-content: space-between; align-items: center;
   font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
-  font-size: 16px; color: rgba(148,163,184,0.68); letter-spacing: 0.08em;
+  font-size: 20px; color: rgba(203,213,225,0.82); letter-spacing: 0.06em;
 }
 .prog { width: 220px; height: 4px; background: rgba(148,163,184,0.18); border-radius: 2px; overflow: hidden; }
 .prog > div { height: 100%; background: var(--accent, #F59E0B); width: 0%; }
@@ -102,9 +102,11 @@ def wrap_html(eyebrow: str, title: str, badge: str, accent: str, body_html: str,
         hdr.style.opacity = hi.toFixed(3);
         hdr.style.transform = 'translateY(' + ((1-hi)*12).toFixed(1) + 'px)';
       }}
+      const bg = document.querySelector('.bg-grid');
+      if (bg) bg.style.backgroundPosition = '0px 0px, ' + (t*14).toFixed(1) + 'px ' + (t*8).toFixed(1) + 'px, ' + (t*14).toFixed(1) + 'px ' + (t*8).toFixed(1) + 'px';
       const stg = document.querySelector('.stage');
       if (stg) {{
-        const sc = 1.0 + clamp(p, 0, 1) * 0.032;
+        const sc = 1.0 + clamp(p, 0, 1) * 0.072;
         stg.style.transform = 'scale(' + sc.toFixed(4) + ')';
         stg.style.transformOrigin = '50% 50%';
       }}
@@ -222,7 +224,7 @@ def build_shots() -> dict[str, str]:
         "#F59E0B",
         svg_pump_boom(show_38=False),
         """
-        const prog = easeOut(t / (dur * 0.65));
+        const prog = easeOut(t / 1.8);
         const off = 2200 * (1 - prog);
         document.getElementById('steel-pipe').setAttribute('stroke-dashoffset', off.toFixed(1));
         const kg = Math.round(942 * prog);
@@ -304,7 +306,33 @@ def build_shots() -> dict[str, str]:
         "OPEN MACHINERY · SYSTEM OVERVIEW"
     )
 
-    # SHOT 23 & 26: S-tube cutaway & animated cycle
+    # SHOT 23 & 26: distinct views — S23 side-view twin cylinders + hopper feed; S26 top-down swinging S-tube cycle
+    def stube_side_html() -> str:
+        return wrap_html(
+            "HEART OF THE PUMP · SIDE CUTAWAY",
+            "Twin Hydraulic Cylinders Drive Every Stroke",
+            "OPPOSING PISTONS",
+            "#38BDF8",
+            """<svg viewBox="0 0 1680 720" width="1680" height="720">
+              <rect x="130" y="90" width="460" height="390" rx="22" fill="#1E293B" stroke="#94A3B8" stroke-width="5"/>
+              <text x="360" y="150" text-anchor="middle" fill="#CBD5E1" font-size="26" font-weight="800">WET CONCRETE HOPPER</text>
+              <rect x="155" y="210" width="410" height="245" rx="12" fill="#475569" fill-opacity="0.72"/>
+              <rect x="590" y="250" width="600" height="170" rx="16" fill="#0F172A" stroke="#38BDF8" stroke-width="6"/>
+              <rect id="spist" x="620" y="272" width="140" height="126" rx="10" fill="#F59E0B"/>
+              <rect x="1190" y="275" width="360" height="120" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-width="5"/>
+              <text x="1370" y="346" text-anchor="middle" fill="#FDE68A" font-size="26" font-weight="800">TO BOOM PIPE →</text>
+              <path id="sflow" d="M770 335 L1500 335" stroke="#F59E0B" stroke-width="10" stroke-dasharray="22,16"/>
+              <text x="840" y="590" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">ONE CYLINDER PULLS CONCRETE IN · THE OTHER DRIVES IT UP</text>
+            </svg>""",
+            """
+            const u = (t * 0.65) % 2;
+            const px = u < 1 ? (620 + u * 360) : (980 - (u - 1) * 360);
+            document.getElementById('spist').setAttribute('x', px.toFixed(1));
+            document.getElementById('sflow').setAttribute('stroke-dashoffset', (-t * 110).toFixed(1));
+            """,
+            "SIDE CUTAWAY: LOW-SPEED, HIGH-FORCE CONCRETE CYLINDERS"
+        )
+
     def stube_html(animated_cycle: bool) -> str:
         return wrap_html(
             "HEART OF THE PUMP · REAR HOPPER",
@@ -358,7 +386,7 @@ def build_shots() -> dict[str, str]:
             "S-TUBE SEALS AGAINST HARDENED SPECTACLE PLATE EVERY STROKE"
         )
 
-    shots["23"] = stube_html(False)
+    shots["23"] = stube_side_html()
     shots["26"] = stube_html(True)
 
     # SHOT 28: Rod side vs Piston side pressure
@@ -489,17 +517,33 @@ def build_shots() -> dict[str, str]:
             source
         )
 
-    shots["39"] = fatigue_html(
+    shots["39"] = wrap_html(
         "STRUCTURAL RECORD · CANADA",
         "WorkSafeBC: 38 m Turning Column Snap",
         "MARCH 2021 · 2 FATAL",
-        [
-            "• 38-meter boom pump at full reach",
-            "• Complete brittle weld fracture on turning column",
-            "• Prior boom damage 4 months earlier went uncaught",
-            "• Mill certificate left fracture toughness blank",
-            "• Official Notice: 2021182170010",
-        ],
+        "#EF4444",
+        """<div style="display:flex;gap:46px;width:100%;max-width:1680px;align-items:center;">
+          <div class="panel" style="width:680px;border-color:#EF4444;">
+            <svg viewBox="0 0 620 480" width="100%">
+              <rect x="60" y="390" width="500" height="40" rx="8" fill="#334155"/>
+              <rect x="190" y="180" width="120" height="210" rx="10" fill="#1E293B" stroke="#38BDF8" stroke-width="5"/>
+              <g id="snapboom" transform="translate(250,180) rotate(-18)">
+                <rect x="0" y="-26" width="320" height="44" rx="8" fill="#475569" stroke="#F59E0B" stroke-width="5"/>
+              </g>
+              <path id="weld" d="M185 215 L315 215" stroke="#EF4444" stroke-width="10" stroke-dasharray="16,8"/>
+              <text x="310" y="140" text-anchor="middle" fill="#FCA5A5" font-size="24" font-weight="800">BRITTLE WELD FRACTURE</text>
+            </svg>
+          </div>
+          <div class="panel" style="flex:1;">
+            <ul style="list-style:none;padding-left:6px;">
+              <li style='margin:18px 0;font-size:28px;color:#E2E8F0;'>• 38-meter boom pump at full horizontal reach</li>
+              <li style='margin:18px 0;font-size:28px;color:#E2E8F0;'>• Complete brittle weld snap on turning column</li>
+              <li style='margin:18px 0;font-size:28px;color:#E2E8F0;'>• Prior boom damage 4 months earlier uncaught</li>
+              <li style='margin:18px 0;font-size:28px;color:#E2E8F0;'>• Official Notice: 2021182170010</li>
+            </ul>
+          </div>
+        </div>""",
+        "const tilt = -18 + easeOut(t/(dur*0.75))*14; document.getElementById('snapboom').setAttribute('transform','translate(250,180) rotate('+tilt.toFixed(1)+')');",
         "SOURCE: WORKSAFEBC NOTICE OF INCIDENT 2021182170010"
     )
     shots["40"] = fatigue_html(

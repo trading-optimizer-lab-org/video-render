@@ -19,7 +19,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0D111
 .bdg { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace; font-size: 20px; font-weight: 700; padding: 10px 20px; border-radius: 8px; background: rgba(15,23,42,0.88); border: 2px solid var(--ac, #F59E0B); }
 .stage { position: absolute; top: 152px; left: 74px; right: 74px; bottom: 84px; display: flex; align-items: center; justify-content: center; }
 .panel { background: rgba(15,23,42,0.86); border: 1.5px solid rgba(148,163,184,0.22); border-radius: 18px; padding: 34px; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
-.ftr { position: absolute; bottom: 32px; left: 74px; right: 74px; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace; font-size: 16px; color: rgba(148,163,184,0.68); letter-spacing: .08em; }
+.ftr { position: absolute; bottom: 30px; left: 74px; right: 74px; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace; font-size: 20px; color: rgba(203,213,225,0.82); letter-spacing: .06em; }
 .pg { width: 240px; height: 4px; background: rgba(148,163,184,0.18); border-radius: 2px; overflow: hidden; }
 .pg > div { height: 100%; background: var(--ac, #F59E0B); width: 0%; }
 """
@@ -39,8 +39,10 @@ window.setFrame=function(t,dur,p){{
   document.getElementById('pb').style.width=(clamp(p,0,1)*100).toFixed(2)+'%';
   const h=easeOut(t/0.35); const hdr=document.getElementById('hdr');
   hdr.style.opacity=h.toFixed(3); hdr.style.transform='translateY('+((1-h)*10).toFixed(1)+'px)';
+  const bg=document.querySelector('.bg');
+  if(bg)bg.style.backgroundPosition='0px 0px, '+(t*14).toFixed(1)+'px '+(t*8).toFixed(1)+'px, '+(t*14).toFixed(1)+'px '+(t*8).toFixed(1)+'px';
   const stg=document.querySelector('.stage');
-  if(stg){{const sc=1.0+clamp(p,0,1)*0.032;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
+  if(stg){{const sc=1.0+clamp(p,0,1)*0.072;stg.style.transform='scale('+sc.toFixed(4)+')';stg.style.transformOrigin='50% 50%';}}
   {js}
 }};
 window.setFrame(0,10,0);
@@ -95,7 +97,7 @@ def svg_station_summary(idx: int, sec: int, title: str, bullets: list[str], acce
         col = "#F59E0B" if k < idx else (accent if k == idx else "#334155")
         dots.append(f'<circle cx="{220 + (k-1)*240}" cy="110" r="28" fill="{col}" stroke="#F8FAFC" stroke-width="3"/>'
                     f'<text x="{220 + (k-1)*240}" y="119" text-anchor="middle" fill="#0D1117" font-size="24" font-weight="800">{k}</text>')
-    blist = "".join(f"<li style='margin:20px 0;font-size:29px;color:#E2E8F0;'>• {b}</li>" for b in bullets)
+    blist = "".join(f"<li style='margin:24px 0;font-size:34px;line-height:1.35;color:#F1F5F9;font-weight:600;'>• {b}</li>" for b in bullets)
     return page(f"GAUNTLET PROGRESS · 00:{sec:02d}", title, f"STATION {idx} / 6", accent,
                 f"""<div style="width:100%;max-width:1620px;">
                   <svg viewBox="0 0 1620 200" width="100%">
@@ -138,7 +140,7 @@ def build_all_shots() -> dict[str, str]:
           <div class="panel" style="flex:1;border-top:8px solid #EF4444;text-align:center;">
             <svg viewBox="0 0 500 320" width="100%"><rect x="205" y="40" width="90" height="240" rx="18" fill="#1E293B" stroke="#EF4444" stroke-width="5"/><rect x="220" y="75" width="60" height="170" rx="8" fill="#CBD5E1"/><rect x="230" y="100" width="40" height="120" rx="6" fill="#EF4444"/></svg>
             <div style="font-size:32px;font-weight:800;margin-top:12px;">DISPOSABLE VAPE</div>
-            <div style="font-size:22px;color:#FCA5A5;margin-top:8px;">&gt;1 BILLION tossed / year</div>
+            <div style="font-size:28px;font-weight:700;color:#FCA5A5;margin-top:12px;">&gt;1 BILLION tossed / year</div>
           </div>
           <div class="panel" style="flex:1;border-top:8px solid #F59E0B;text-align:center;">
             <svg viewBox="0 0 500 320" width="100%"><rect x="115" y="110" width="270" height="110" rx="14" fill="#CBD5E1" stroke="#F59E0B" stroke-width="6"/><rect x="145" y="135" width="210" height="60" rx="6" fill="#0F172A"/><text x="250" y="175" text-anchor="middle" fill="#F59E0B" font-size="26" font-family="JetBrains Mono, monospace" font-weight="800">Li-ion POUCH</text></svg>
@@ -288,22 +290,25 @@ def build_all_shots() -> dict[str, str]:
         </svg>""",
         "document.getElementById('drum').setAttribute('transform','translate(860,350) rotate('+(t*28).toFixed(1)+')');",
         "STATION 1: METERING DRUM & BAG OPENER")
-    # 15 Bag opener teeth close-up (bespoke distinct scene)
+    # 15 Bag opener teeth close-up (blunt hooks mounted on horizontal rotating shaft!)
     S["15"] = page("STATION 1 · CLOSE-UP", "Blunt Hooks Tear Plastic Bags — Glass Rolls Clear", "GENTLE TEETH", "#38BDF8",
         """<svg viewBox="0 0 1720 680" width="1720" height="680">
-          <rect x="120" y="430" width="1480" height="44" rx="22" fill="#1E293B" stroke="#38BDF8" stroke-width="4"/>
-          <g id="hooks" fill="#F59E0B">
-            <path d="M400 220 Q435 160 470 220 L465 360 L405 360 Z"/>
-            <path d="M820 220 Q855 160 890 220 L885 360 L825 360 Z"/>
-            <path d="M1240 220 Q1275 160 1310 220 L1305 360 L1245 360 Z"/>
+          <rect x="120" y="440" width="1480" height="46" rx="22" fill="#1E293B" stroke="#38BDF8" stroke-width="4"/>
+          <rect x="120" y="180" width="1480" height="58" rx="16" fill="#334155" stroke="#94A3B8" stroke-width="5"/>
+          <rect x="90" y="160" width="54" height="98" rx="10" fill="#0F172A" stroke="#64748B" stroke-width="5"/>
+          <rect x="1576" y="160" width="54" height="98" rx="10" fill="#0F172A" stroke="#64748B" stroke-width="5"/>
+          <g id="hooks" fill="#F59E0B" stroke="#FEF08A" stroke-width="3">
+            <path d="M405 236 L465 236 L472 360 Q435 390 398 360 Z"/>
+            <path d="M830 236 L890 236 L897 360 Q860 390 823 360 Z"/>
+            <path d="M1255 236 L1315 236 L1322 360 Q1285 390 1248 360 Z"/>
           </g>
           <g id="bag" transform="translate(0,0)">
-            <ellipse cx="640" cy="365" rx="95" ry="52" fill="rgba(226,232,240,0.22)" stroke="#E2E8F0" stroke-width="4" stroke-dasharray="14,8"/>
-            <circle cx="640" cy="370" r="32" fill="#38BDF8" fill-opacity="0.7" stroke="#E2E8F0" stroke-width="3"/>
+            <ellipse cx="640" cy="382" rx="95" ry="52" fill="rgba(226,232,240,0.24)" stroke="#E2E8F0" stroke-width="4" stroke-dasharray="14,8"/>
+            <circle cx="640" cy="386" r="32" fill="#38BDF8" fill-opacity="0.78" stroke="#E2E8F0" stroke-width="3"/>
           </g>
-          <text x="860" y="595" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">NO RAZOR DUST · CONVEYOR BELTS STAY INTACT</text>
+          <text x="860" y="595" text-anchor="middle" fill="#7DD3FC" font-size="30" font-weight="800">MOUNTED BLUNT HOOKS TEAR FILM · CONVEYOR BELTS STAY INTACT</text>
         </svg>""",
-        "const dx=Math.sin(t*2.1)*45;document.getElementById('hooks').setAttribute('transform','translate('+dx.toFixed(1)+',0)');document.getElementById('bag').setAttribute('transform','translate('+((t*70)%520).toFixed(1)+',0)');",
+        "const dy=Math.sin(t*3.2)*18;document.getElementById('hooks').setAttribute('transform','translate(0,'+dy.toFixed(1)+')');document.getElementById('bag').setAttribute('transform','translate('+((t*130)%720).toFixed(1)+',0)');",
         "STATION 1: BLUNT HOOK BAG OPENER DETAIL")
     # 16 Cell inside cereal box
     S["16"] = page("THE HIDEAWAY · STATION 1", "A Flat Cell Wedged Inside a Cereal Box", "UNSEEN", "#EF4444",

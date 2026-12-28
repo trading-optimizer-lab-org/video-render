@@ -1,69 +1,90 @@
-name: prod-thumbs
+name: edicion-9-render
+run-name: om-ed9 ${{ inputs.episode }} ${{ inputs.release_tag }}
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        type: string
+        required: true
+      episode:
+        type: string
+        required: true
+      input_sha256:
+        type: string
+        required: true
 permissions:
   contents: write
+concurrency:
+  group: om-ed9-${{ inputs.episode }}
+  cancel-in-progress: false
 jobs:
-  build-thumbs:
+  render:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 75
+    env:
+      TAG: ${{ inputs.release_tag }}
+      EPISODE: ${{ inputs.episode }}
+      INPUT_SHA256: ${{ inputs.input_sha256 }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core >/dev/null
-          sudo apt-get install -y -qq fonts-inter >/dev/null 2>&1 || true
-          cd prod_nube
-          npm init -y >/dev/null 2>&1
-          npm install --silent playwright
-          npx playwright install chromium
-      - name: Pull clean frames from Release
+      - name: Fetch the single approved package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p th/dl th/v3 th/v4 th/frames th/html th/out
-          gh release download prod-v3-v4-mrf -p "v3_flow_clean.tar" -p "v4_flow_clean.tar" -p "v3_previews7.tar" -D th/dl
-          tar xf th/dl/v3_flow_clean.tar -C th/v3
-          tar xf th/dl/v4_flow_clean.tar -C th/v4
-          tar xf th/dl/v3_previews7.tar -C th/frames
-          cp th/frames/eye_level.png th/frames/v3_eye_level.png
-          ffmpeg -y -v error -ss 1.5 -i th/v3/H26.mp4 -frames:v 1 th/frames/H26.png
-          ffmpeg -y -v error -ss 2.0 -i th/v3/H21.mp4 -frames:v 1 th/frames/H21.png
-          ffmpeg -y -v error -ss 1.5 -i th/v4/B28.mp4 -frames:v 1 th/frames/B28.png
-          ffmpeg -y -v error -ss 1.5 -i th/v4/B23.mp4 -frames:v 1 th/frames/B23.png
-          ls -lh th/frames
-      - name: Render 9 thumbnails 1280x720 + 168x94 mobile & B&W QA sheets
+          set -euo pipefail
+          [[ "$EPISODE" =~ ^V(0[3-9]|[1-5][0-9])$ ]]
+          [[ "$TAG" =~ ^om-ed9-v(0[3-9]|[1-5][0-9])-[a-f0-9]{12}-[a-f0-9]{20}$ ]]
+          [[ "$INPUT_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$TAG" == "om-ed9-${EPISODE,,}-"* ]]
+          gh release download "$TAG" -p input.zip
+          python - <<'PY'
+          import hashlib, os, re, stat, zipfile
+          from pathlib import Path
+          p = Path('input.zip')
+          with p.open('rb') as f:
+              actual = hashlib.file_digest(f, 'sha256').hexdigest()
+          if actual != os.environ['INPUT_SHA256']:
+              raise SystemExit('Input SHA256 mismatch')
+          required = {'film.js', 'timeline.json', 'kit.js', 'render9.py'}
+          with zipfile.ZipFile(p) as z:
+              files = [x for x in z.infolist() if not x.is_dir()]
+              names = [x.filename for x in files]
+              if len(names) != len(set(names)) or not required.issubset(names):
+                  raise SystemExit('Invalid or incomplete input package')
+              for x in z.infolist():
+                  n = x.filename
+                  allowed = n in required or re.fullmatch(r'S\d\d\.svg|voz/\d+\.mp3', n) or (x.is_dir() and n == 'voz/')
+                  if not allowed or stat.S_ISLNK(x.external_attr >> 16) or x.flag_bits & 1:
+                      raise SystemExit('Unexpected input member')
+              if z.testzip() is not None:
+                  raise SystemExit('Corrupt input package')
+              z.extractall('.')
+          PY
+      - name: Install standard runner tools
         run: |
-          python3 prod_nube/build_thumbs.py --frames-dir th/frames --out-dir th/html
-          node - <<'JS'
-          const path = require('path'), fs = require('fs');
-          const { chromium } = require('./prod_nube/node_modules/playwright');
-          (async () => {
-            const b = await chromium.launch();
-            const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-            const dir = path.resolve('th/html');
-            for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html')).sort()) {
-              await p.goto('file://' + path.join(dir, f), { waitUntil: 'load' });
-              await p.screenshot({ path: path.resolve('th/out', f.replace('.html', '.png')) });
-            }
-            await b.close();
-          })();
-          JS
-          # Move raw 9 PNGs to separate folder before generating contact sheets so glob never includes sheets!
-          mkdir -p th/raw th/sheets
-          cp th/out/*.png th/raw/
-          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
-            -vf "scale=168:94:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
-            -frames:v 1 th/out/sheet_mobile_168x94.png
-          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
-            -vf "format=gray,scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
-            -frames:v 1 th/out/sheet_bw_contrast.png
-          ffmpeg -y -v error -pattern_type glob -i 'th/raw/*.png' \
-            -vf "scale=426:240:flags=lanczos,tile=3x3:padding=8:margin=8:color=0x0D1117" \
-            -frames:v 1 th/out/sheet_all_9.png
-          tar cf thumbs_bundle.tar -C th/out .
-          ls -lh thumbs_bundle.tar
-          gh release upload prod-v3-v4-mrf thumbs_bundle.tar --clobber
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          python -m pip install --disable-pip-version-check -q pillow playwright
+          python -m playwright install --with-deps chromium
+          if [[ -d voz ]]; then python -m pip install -q faster-whisper || echo "Speech check unavailable"; fi
+      - name: Render in the extracted working directory
+        run: python render9.py
+      - name: Validate and return output
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile
+          expected = {'final.mp4', 'subs.srt', 'qa.json', 'contact.jpg', 'timeline.json'}
+          with zipfile.ZipFile('output.zip') as z:
+              names = z.namelist()
+              if len(names) != len(set(names)) or set(names) != expected or z.testzip() is not None:
+                  raise SystemExit('Invalid output.zip')
+              if any(z.getinfo(n).file_size == 0 for n in expected):
+                  raise SystemExit('Empty output member')
+          PY
+          gh release upload "$TAG" output.zip

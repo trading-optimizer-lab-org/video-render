@@ -49,6 +49,22 @@ def push_static(p, r):
     m = (L > RH - r) & (v @ U < 0) & (p[:, 0] < .0) & (p[:, 1] < HL[1] + .02)
     return np.where(m[:, None], HL + v / L[:, None] * (RH - np.broadcast_to(r, L.shape))[:, None], p)
 
+def destinos(m):
+    """Sitio final de cada bulto de la tolva en ejes de la pala (a lo largo, por delante)."""
+    G = [(.27, .27), (.31, .69)] * ((m - 6) // 2) + [(.61, .16), (.61, .17), (.60, .44), (.62, .76), (.61, .16), (.61, .17)]
+    return np.array(G)
+
+def llevada(f, p0, r, G):
+    """Recorrido continuo de la carga de la tolva: quieta, barrida por la pala y subida con la corredera."""
+    P = pose(f); th = P['th'] if f > 90 else TH_OPEN; v = p0 - HL; rho0 = np.linalg.norm(v, axis=1); ph0 = np.arctan2(v[:, 1], v[:, 0]) % (2 * np.pi)
+    u = np.clip((th - TH_OPEN) / (TH_SHUT - TH_OPEN), 0, 1); u2 = u * u * (3 - 2 * u); rf = np.linalg.norm(G, axis=1); df = np.arctan2(G[:, 1], G[:, 0])
+    de = np.arcsin(np.clip((r + .06) / rho0, 0, .9)) * (1 - u2) + df * u2; w = .09
+    de = np.where(df > .9, df, de)                            # los de delante los empuja la bolsa de detras
+    ph = np.where(f > 90, w * np.logaddexp(ph0 / w, (th + de) / w), ph0); rho = rho0 + (rf - rho0) * np.where(rf < rho0, u2 ** .6, u2 ** 1.6)
+    v = rho[:, None] * np.c_[np.cos(ph), np.sin(ph)]; c = -(v @ N); lim = RH - .8 * r; e = .015      # holgura suave con la rampa
+    c2 = np.where(u > 0, -e * np.logaddexp(-c / e, -lim / e), c); v = v - (c2 - c)[:, None] * N
+    return HL + v + (P['s'] * U if f > 94 else 0)
+
 def simulate(seed=5):
     """K: 0 bolsa, 1 caja, 2 botella."""
     g = np.random.default_rng(seed); P, R, K = [], [], []
@@ -61,18 +77,20 @@ def simulate(seed=5):
     nb = len(P)
     for j, y in enumerate(np.arange(.25, W - .1, .44)):   # carga en la tolva
         for i, x in enumerate((-1.22, -.72)): pon(x + g.uniform(-.04, .04), y + g.uniform(-.04, .04), .85, g.uniform(.19, .24), int((i + j) % 4 == 3))
-    for x, y, k in ((-.97, .15, 1), (-.95, .62, 2), (-1.3, .5, 0), (-.6, .55, 2), (-1.0, 1.1, 1), (-.9, 1.6, 2)): pon(x, y, 1.08, .115, k)
+    for x, y, k in ((-.97, .15, 1), (-.95, .62, 2), (-1.3, .92, 0), (-.6, .55, 2), (-1.0, 1.1, 1), (-.9, 1.6, 2)): pon(x, y, 1.08, .115, k)
     P, R, K = np.array(P), np.array(R), np.array(K); n = len(P)
-    del_ = np.array([nb, nb + 1, nb + 10, nb + 11]); y0 = np.maximum(P[del_, 1], R[del_] * .92)
     iu, ju = np.triu_indices(n, 1)
     out = np.zeros((TOTAL, n, 3))
-    def step(pz, ref=None, barrido=False, fac=.86):
+    def step(pz, ref=None, barrido=False, fac=.86, kin=None):
+        ini = P.copy()
         P[:, 2] -= .006
         for _ in range(6):
             d = P[ju] - P[iu]; L = np.linalg.norm(d, axis=1) + 1e-9
             pen = fac * (R[iu] + R[ju]) - L; k = pen > 0
             c = (d[k] / L[k, None]) * (pen[k, None] * .35)
-            np.add.at(P, iu[k], -c); np.add.at(P, ju[k], c)
+            if kin is None: np.add.at(P, iu[k], -c); np.add.at(P, ju[k], c)
+            else:                                     # la carga llevada no cede, aparta a la otra
+                a_, b_ = iu[k] < nb, ju[k] < nb; np.add.at(P, iu[k][a_], -c[a_] * np.where(b_[a_], 1, 1.6)[:, None]); np.add.at(P, ju[k][b_], c[b_])
             xz = P[:, [0, 2]]
             for i, (a, b, th) in enumerate(segs(pz)):
                 q = closest(xz, a, b); v = xz - q; LL = np.linalg.norm(v, axis=1) + 1e-9
@@ -91,17 +109,18 @@ def simulate(seed=5):
             xz[:, 1] = np.minimum(xz[:, 1], ROOF - R * .8)
             P[:, 0], P[:, 2] = xz[:, 0], xz[:, 1]
             P[:, 1] = np.clip(P[:, 1], R * .92, W - R * .8)
-            P[del_, 1] = np.minimum(P[del_, 1], y0 + .05)      # las de delante siguen a la vista
             if ref is not None:                       # carga ya prensada: no se desmorona
                 P[:nb, 0] = np.maximum(P[:nb, 0], ref[:nb, 0] - .05); P[:nb, 2] = np.maximum(P[:nb, 2], ref[:nb, 2] - .04)
+            if kin is not None: P[nb:, 0], P[nb:, 2], P[nb:, 1] = kin[:, 0], kin[:, 1], y0
+        if kin is not None: mv = P[:nb] - ini[:nb]; L = np.linalg.norm(mv, axis=1)[:, None] + 1e-9; P[:nb] = ini[:nb] + mv * np.minimum(1, .012 / L)
     for _ in range(110): step(pose(0), None, True)
-    ref = P.copy()
+    ref = P.copy(); y0 = P[nb:, 1].copy(); p0 = P[nb:][:, [0, 2]].copy(); G = destinos(n - nb)
     for f in range(TOTAL):
         for k in range(4):
             a, b = pose(f - 1 + k / 4), pose(f - 1 + (k + 1) / 4); dx = b['xe'] - a['xe']        # la presion arrastra la carga con el expulsor
-            m = dx * np.clip((P[:, 0] + .45) / (a['xe'] - .2 + .45), 0, 1) * (P[:, 2] > FL); pr = .20 * (ease(f - 1 + (k + 1) / 4, 110, 158) - ease(f - 1 + k / 4, 110, 158)) * np.clip((a['xe'] - .25 - P[:, 0]) / 1.5, 0, 1) * (P[:, 2] > FL)   # prensado contra el expulsor
+            m = dx * np.clip((P[:, 0] + .45) / (a['xe'] - .2 + .45), 0, 1) * (P[:, 2] > FL); pr = .32 * (ease(f - 1 + (k + 1) / 4, 110, 158) - ease(f - 1 + k / 4, 110, 158)) * np.clip((a['xe'] - .25 - P[:, 0]) / 1.5, 0, 1) * (P[:, 2] > FL)   # prensado contra el expulsor
             pr[nb:] = 0; m += pr; P[:, 0] += m; ref[:, 0] += m
-            step(b, ref, f > 100 or f < 14, .86 - .20 * ease(f, 104, 160) + .03 * ease(f, 200, 232))
+            step(b, ref, f > 100 or f < 14, .86 - .20 * ease(f, 104, 160) + .03 * ease(f, 200, 232), llevada(f - 1 + (k + 1) / 4, p0, R[nb:], G))
         out[f] = P
     sm = out.copy()                                   # suavizado temporal corto
     for f in range(TOTAL): sm[f] = out[max(0, f - 2):f + 3].mean(0)

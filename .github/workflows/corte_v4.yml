@@ -1,0 +1,26 @@
+name: corte-v4
+on:
+  workflow_dispatch:
+    inputs:
+      lotes: {description: 'JSON de rangos', default: '["0","110","150","239"]'}
+      res: {default: '1280x720'}
+      spp: {default: '48'}
+permissions: {contents: read}
+jobs:
+  r:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy: {fail-fast: false, max-parallel: 16, matrix: {fr: '${{ fromJSON(inputs.lotes) }}'}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd "$RUNNER_TEMP"; B=https://download.blender.org/release/Blender5.3
+          curl -fsSLO --retry 3 $B/blender-5.3.1-macos-arm64.dmg
+          curl -fsSL --retry 3 $B/blender-5.3.1.sha256 | grep 'macos-arm64.dmg' | shasum -a 256 -c
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/m" blender-5.3.1-macos-arm64.dmg
+      - env: {FRAMES: '${{ matrix.fr }}', RES: '${{ inputs.res }}', SPP: '${{ inputs.spp }}', OUT: salida}
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m/Blender.app/Contents/MacOS/Blender" -b --factory-startup --python-exit-code 1 -P corte_v4/escena.py 2>&1 | grep -E '^(FRAME|LISTO)|rror|Traceback|File|line'
+      - uses: actions/upload-artifact@v4
+        with: {name: 'v4-${{ strategy.job-index }}', path: salida, retention-days: 3, compression-level: 0}

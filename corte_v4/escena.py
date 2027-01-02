@@ -62,7 +62,7 @@ M_cut = mat('corte', (.80, .76, .66), 0, .5, dirt=.10)
 M_blade = mat('pala', (.50, .51, .52), .9, .34, wear=(.85, .85, .84), dirt=.55, scan='metal_plate', bump=.5)
 M_edge = mat('filo', (.72, .72, .70), 1, .24, dirt=.25)
 M_slide = mat('corredera', (.30, .31, .32), .55, .42, wear=STEEL, dirt=.5)
-M_ej = mat('expulsor', (.86, .36, .022), 0, .34, .4, wear=STEEL, dirt=.40)
+M_ej = mat('expulsor', (.80, .25, .006), 0, .34, .4, wear=STEEL, dirt=.40)
 M_chrome = mat('cromo', (.82, .83, .84), 1, .13, dirt=.06)
 M_cyl = mat('cilindro', (.055, .058, .062), .1, .33, .4, wear=STEEL, dirt=.3)
 M_dark = mat('oscuro', (.022, .023, .025), .2, .5, wear=(.3, .3, .3), dirt=.3)
@@ -82,7 +82,7 @@ def bagmat(name, col, rough, trans=0.):
     L(at.outputs['Vector'], n.inputs['Vector'])
     try: n.noise_type = 'RIDGED_MULTIFRACTAL'
     except Exception: pass
-    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .42; bp.inputs['Distance'].default_value = .012
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .30; bp.inputs['Distance'].default_value = .012
     L(n.outputs[0], bp.inputs['Height']); L(bp.outputs[0], b.inputs['Normal'])
     mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs[3].default_value = rough - .07; mr.inputs[4].default_value = rough + .16; L(n.outputs[0], mr.inputs[0]); L(mr.outputs[0], b.inputs['Roughness'])
     return M
@@ -174,7 +174,6 @@ box('boca', (RE[0] - .07, -.0, RE[1] - .04), (RE[0] + .06, W, RE[1] + .035), M_s
 plate('elev', RE + B([-.12, -.02]), RE + B([-.17, -.52]), .05, .12, W - .1, M_slide, .012)
 for y in np.arange(.25, W, .3): box('peine', (RE[0] - .24, y, RE[1] - .1), (RE[0] - .1, y + .06, RE[1] + .01), M_edge, .012)
 o = cyl('eje', .035, W - .15, M_chrome, .004, None, 'Y'); o.location = (RE[0] - .11, W / 2, RE[1] - .3)
-box('estribo', (-1.95, .1, .47), (-1.60, .62, .50), M_dark, .008); plate('sop', (-1.62, .49), (-1.45, .72), .04, .3, .36, M_dark)
 for z in (1.35, 1.55, 1.75): box('piloto', (-1.79, W - .012, z), (-1.70, W + .0, z + .13), M_red, .012)
 tube('asa', [(-1.55, W - .0, 1.5), (-1.55, W - .14, 1.5), (-1.55, W - .14, 1.6), (-1.55, W - .14, 2.1), (-1.55, W - .14, 2.2), (-1.55, W, 2.2)], .016, M_amb)
 # guia de la corredera en el lateral del fondo
@@ -193,10 +192,10 @@ def rueda(x, y):
     bm.to_mesh(me); bm.free(); o = add('neum', me, M_rub, .008, 2); o.location = (x, y, R)
     for i in range(60):
         a = 2 * math.pi * i / 60; k = box('taco', (-.016, -.12, -.008), (.016, -.012, .012), M_rub, .003); k.location = (x + (R) * math.cos(a), y, R + (R) * math.sin(a)); k.rotation_euler = (0, math.pi / 2 - a, .0); k2 = k.copy(); COL.objects.link(k2); k2.location.y += .13
-    for r, h, yy, m in ((.285, .24, 0, M_rim), (.235, .02, -.115, M_dark), (.215, .05, -.10, M_rim), (.10, .12, -.12, M_rim), (.065, .05, -.19, M_dark)): c = cyl('ll', r, h, m, .014, None, 'Y', 64); c.location = (x, y + yy, R)
+    for r, h, yy, m in ((.288, .22, .02, M_rim), (.262, .02, -.088, M_cyl), (.240, .03, -.098, M_rim), (.105, .10, -.13, M_rim), (.062, .05, -.19, M_cyl)): c = cyl('ll', r, h, m, .010, None, 'Y', 64); c.location = (x, y + yy, R)
     for i in range(10):
-        a = 2 * math.pi * i / 10; pin(x + .145 * math.cos(a), y - .135, R + .145 * math.sin(a), .0165, .045)
-        h = cyl('agujero', .026, .012, M_dark, .004, None, 'Y', 24); h.location = (x + .188 * math.cos(a + .31), y - .126, R + .188 * math.sin(a + .31))
+        a = 2 * math.pi * i / 10; pin(x + .140 * math.cos(a), y - .122, R + .140 * math.sin(a), .013, .03, M_slide)
+        h = cyl('agujero', .021, .008, M_dark, 0, None, 'Y', 24); h.location = (x + .198 * math.cos(a + .31), y - .1135, R + .198 * math.sin(a + .31))
 for x in (1.12, 2.46):
     rueda(x, .22); rueda(x, W - .2)
     gm = [B([x, .5]) + r * B([math.cos(t), math.sin(t)]) for r, rg in ((.60, np.linspace(.25, math.pi - .25, 30)), (.575, np.linspace(math.pi - .25, .25, 30))) for t in rg]
@@ -230,7 +229,7 @@ e = mec.ejector_pts(0.0)
 plate('ej1', e[0] + [.03, 0], e[1] + [.03, 0], .05, .03, W - .1, M_ej, .01, EJ); plate('ej2', e[1] + [.03, -.01], e[2] + [.03, 0], .05, .03, W - .1, M_ej, .01, EJ)
 for y in (.03, .8, W - .2):
     fr_ = [((.05, FL + .07), (.62, FL + .07)), ((.60, FL + .06), (.42, ROOF - .12)), ((.05, 2.15), (.55, 2.15)), ((.07, FL + .1), (.56, 2.12))]
-    for a, b in fr_: plate('ej_m', a, b, .085, y, y + .07, M_ej, .016, EJ)
+    for j, (a, b) in enumerate(fr_): plate('ej_m', a, b, .085, y + .004 * j, y + .07 - .003 * j, M_ej, .012, EJ)
     for x, z in ((.06, 2.15), (.56, 2.15), (.60, FL + .08)): pin(x, y - .004, z, .016, .02, M_edge, EJ)
 for z in (1.7, 2.4, 2.8): box('ej_t', (.07 if z < 2.1 else .07 + (z - 2.15) * .35, .05, z), (.15 if z < 2.1 else .16 + (z - 2.15) * .35, W - .12, z + .07), M_ej, .012, EJ)
 box('ej_p', (.04, .0, FL + .005), (.74, .14, FL + .055), M_dark, .012, EJ)
@@ -248,7 +247,7 @@ def wrinkle(k):
         v = Vector(d); w = v * 1.5 + off; q = noise.noise_vector(w) * .55
         a = 1 - abs(noise.noise(v * 2.6 + q * 2 + off)) * 2.2; b = 1 - abs(noise.noise(v * 6 + q * 4 - off)) * 2.2
         pl = math.cos(13 * math.atan2(d[1], d[0]) + 5 * q.x + k) * max(0, d[2] - .25) ** 1.2 * max(0., 1.02 - d[2]) ** .35
-        o[i] = .060 * a + .028 * b + .085 * pl + .10 * noise.noise(w)
+        o[i] =   .074 * a + .030 * b + .085 * pl + .10 * noise.noise(w)
     return o - o.mean()
 WR = [wrinkle(k) for k in range(6)]
 bags = []
@@ -261,13 +260,13 @@ for j, (r, z) in enumerate(((.30, -.10), (.16, .0), (.085, .07), (.075, .11), (.
     if j: kf += [((j - 1) * K + i, (j - 1) * K + (i + 1) % K, j * K + (i + 1) % K, j * K + i) for i in range(K)]
 kn.from_pydata(kv, [], kf); [setattr(p, 'use_smooth', True) for p in kn.polygons]
 for i in range(n):
-    carton = g.random() < .09; me = D.meshes.new(f'bolsa{i}'); me.from_pydata(DIR.tolist(), [], FACES)
+    carton = g.random() < .08; me = D.meshes.new(f'bolsa{i}'); me.from_pydata(DIR.tolist(), [], FACES)
     at = me.attributes.new('dir', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', (DIR + i * 3.7).astype('f').ravel())
-    m = M_card if carton else BM[g.choice(5, p=[.46, .26, .15, .08, .05])]; o = add(f'bolsa{i}', me, m); Q = rotm(i); d = DIR
+    m = M_card if carton else BM[g.choice(5, p=[.38, .24, .18, .10, .10])]; o = add(f'bolsa{i}', me, m); Q = rotm(i); d = DIR
     if carton:
-        h = g.uniform(.6, .95, 3); base = (1 / (((np.abs(d) / h) ** 9).sum(1) ** (1 / 9))) * .85; w = WR[i % 6] * .12
+        h = g.uniform(.6, .95, 3); base = (1 / (((np.abs(d) / h) ** 22).sum(1) ** (1 / 22))) * .95; w = WR[i % 6] * .12
     else:
-        sq = 1 + g.uniform(-.1, .12, 3); base = np.linalg.norm(d * sq, axis=1) * 1.10 * (1 + .10 * np.maximum(0, d[:, 2]) ** 6); w = WR[i % 6]
+        sq = 1 + g.uniform(-.1, .12, 3); base = np.linalg.norm(d * sq, axis=1) * 1.30 * (1 + .10 * np.maximum(0, d[:, 2]) ** 6); w = WR[i % 6]
     k = None
     if not carton:
         k2 = kn.copy(); k2.materials.append(m); k = D.objects.new('nudo', k2); COL.objects.link(k); s_ = k.modifiers.new('s', 'SUBSURF'); s_.levels = s_.render_levels = 1
@@ -276,13 +275,13 @@ def bolsas(f, P):
     c = C[f]; sg = mec.segs(P)
     for i, (o, dw, base, w, k, Q) in enumerate(bags):
         ci = c[i]; r0 = R[i] * base; inv = np.zeros(len(dw)); pw = 10.
-        v = c - ci; dist = np.linalg.norm(v, axis=1); near = np.where((dist < (R[i] + R) * 1.3) & (dist > 1e-6))[0]
+        v = c - ci; dist = np.linalg.norm(v, axis=1); near = np.where((dist < (R[i] + R) * 1.5) & (dist > 1e-6))[0]
         pl = [(v[j] / dist[j], max(.05, (dist[j] ** 2 + R[i] ** 2 - R[j] ** 2) / (2 * dist[j]))) for j in near]
         xz = ci[[0, 2]][None]
         st = [(LIP, B([4.6, FL]), .0), (T, LIP, .0)]
         for a, b, th in sg + st:
             q = mec.closest(xz, B(a), B(b))[0]; e_ = q - xz[0]; L = np.linalg.norm(e_)
-            if 1e-4 < L < R[i] * 1.8: pl.append((B([e_[0] / L, 0, e_[1] / L]), max(.04, L - th - .006)))
+            if 1e-4 < L < R[i] * 2.0: pl.append((B([e_[0] / L, 0, e_[1] / L]), max(.04, L - th - .006)))
         pl += [(B([0, -1, 0]), max(.05, ci[1] - .015)), (B([0, 1, 0]), max(.05, W - .1 - ci[1])), (B([0, 0, 1]), max(.05, ROOF - ci[2]))]
         for nn, t_ in pl:
             inv += np.maximum(0, dw @ nn / t_) ** pw
@@ -306,8 +305,8 @@ def colocar(f):
     for r in ram_s: r.set(fix, H + U * .30 + N * .19)
     for r in ram_b: r.set(H + U * 1.12 + N * .17, horn)
     ram_e.set((P['xe'] + .36, 2.52), (X1 - .13, FL + .26)); bolsas(f, P)
-    k = f / (mec.TOTAL - 1); k = k * k * (3 - 2 * k); cam.location = (-.15 + .55 * k, -7.3 + .5 * k, 2.55 - .1 * k)
-    cam.rotation_euler = (Vector((.28 + .12 * k, 1.0, 1.80)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    k = f / (mec.TOTAL - 1); k = k * k * (3 - 2 * k); cam.location = (-.15 + .55 * k, -8.05 + .45 * k, 2.55 - .1 * k)
+    cam.rotation_euler = (Vector((.28 + .12 * k, 1.0, 1.73)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
 
 # ---------- luz, camara, render ----------
 box('suelo', (-30, -12, -.05), (30, 30, 0), M_floor, 0)
@@ -317,7 +316,7 @@ def area(loc, tgt, sx, sy, e, col):
 area((-3.2, -5.2, 5.2), (0, .6, 1.6), 3.0, 2.0, 520, (1, .94, .86)); area((4.6, -4.5, 3.2), (1.2, .8, 1.7), .8, 3.0, 170, (.72, .85, 1)); area((.5, -6, .5), (.5, .5, 1.0), 5, .5, 60, (.8, .88, 1))
 area((-3.6, 3.5, 3.6), (-1, 1, 1.6), 1, 3, 260, (.65, .82, 1)); area((2.3, 1.1, ROOF - .03), (2.3, 1.1, 0), 4.0, .25, 46, (1, .86, .68)); area((-.75, 1.1, 3.1), (-.9, 1.1, .6), .7, 1.6, 42, (1, .90, .76))
 area((1, 9, 4.5), (1, 14, 2.5), 9, 2, 420, (.30, .48, .72)); box('telon', (-30, 15, 0), (30, 15.1, 16), M_floor, 0)
-cd = D.cameras.new('c'); cam = D.objects.new('c', cd); COL.objects.link(cam); S.camera = cam; cd.lens = 50; cd.dof.use_dof = True; cd.dof.focus_distance = 7.5; cd.dof.aperture_fstop = 5.6
+cd = D.cameras.new('c'); cam = D.objects.new('c', cd); COL.objects.link(cam); S.camera = cam; cd.lens = 50; cd.dof.use_dof = True; cd.dof.focus_distance = 8.1; cd.dof.aperture_fstop = 5.6
 S.render.engine = 'CYCLES'; c = S.cycles; c.device = 'CPU'; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = .03; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.seed = 7; c.max_bounces = 7; c.transmission_bounces = 2; c.sample_clamp_indirect = 4; c.use_light_tree = True
 S.render.use_persistent_data = True; S.render.resolution_x, S.render.resolution_y = RES; S.render.image_settings.file_format = 'PNG'
 S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Medium High Contrast'; S.view_settings.exposure = float(E('EXPO', '0.35'))

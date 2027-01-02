@@ -63,6 +63,7 @@ def simulate(seed=5):
         for i, x in enumerate((-1.22, -.72)): pon(x + g.uniform(-.04, .04), y + g.uniform(-.04, .04), .85, g.uniform(.19, .24), int((i + j) % 4 == 3))
     for x, y, k in ((-.97, .15, 1), (-.95, .62, 2), (-1.3, .5, 0), (-.6, .55, 2), (-1.0, 1.1, 1), (-.9, 1.6, 2)): pon(x, y, 1.08, .115, k)
     P, R, K = np.array(P), np.array(R), np.array(K); n = len(P)
+    del_ = np.array([nb, nb + 1, nb + 10, nb + 11]); y0 = np.maximum(P[del_, 1], R[del_] * .92)
     iu, ju = np.triu_indices(n, 1)
     out = np.zeros((TOTAL, n, 3))
     def step(pz, ref=None, barrido=False, fac=.86):
@@ -90,6 +91,7 @@ def simulate(seed=5):
             xz[:, 1] = np.minimum(xz[:, 1], ROOF - R * .8)
             P[:, 0], P[:, 2] = xz[:, 0], xz[:, 1]
             P[:, 1] = np.clip(P[:, 1], R * .92, W - R * .8)
+            P[del_, 1] = np.minimum(P[del_, 1], y0 + .05)      # las de delante siguen a la vista
             if ref is not None:                       # carga ya prensada: no se desmorona
                 P[:nb, 0] = np.maximum(P[:nb, 0], ref[:nb, 0] - .05); P[:nb, 2] = np.maximum(P[:nb, 2], ref[:nb, 2] - .04)
     for _ in range(110): step(pose(0), None, True)
@@ -97,8 +99,9 @@ def simulate(seed=5):
     for f in range(TOTAL):
         for k in range(4):
             a, b = pose(f - 1 + k / 4), pose(f - 1 + (k + 1) / 4); dx = b['xe'] - a['xe']        # la presion arrastra la carga con el expulsor
-            m = dx * np.clip((P[:, 0] + .45) / (a['xe'] - .2 + .45), 0, 1) * (P[:, 2] > FL); P[:, 0] += m; ref[:, 0] += m
-            step(b, ref, f > 100 or f < 14, .86 - .15 * ease(f, 104, 168) + .03 * ease(f, 200, 232))
+            m = dx * np.clip((P[:, 0] + .45) / (a['xe'] - .2 + .45), 0, 1) * (P[:, 2] > FL); pr = .20 * (ease(f - 1 + (k + 1) / 4, 110, 158) - ease(f - 1 + k / 4, 110, 158)) * np.clip((a['xe'] - .25 - P[:, 0]) / 1.5, 0, 1) * (P[:, 2] > FL)   # prensado contra el expulsor
+            pr[nb:] = 0; m += pr; P[:, 0] += m; ref[:, 0] += m
+            step(b, ref, f > 100 or f < 14, .86 - .20 * ease(f, 104, 160) + .03 * ease(f, 200, 232))
         out[f] = P
     sm = out.copy()                                   # suavizado temporal corto
     for f in range(TOTAL): sm[f] = out[max(0, f - 2):f + 3].mean(0)

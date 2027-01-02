@@ -238,18 +238,8 @@ fix = HL + U * 2.02 + N * .24
 box('ancla', (fix[0] - .07, .1, fix[1] - .05), (fix[0] + .09, W, fix[1] + .07), M_slide, .016); box('ancla_e', (X1 - .22, .42, FL), (X1 - .0, .68, FL + .32), M_slide, .02)
 
 # ---------- basura ----------
-C, R, nb = mec.simulate(); g = np.random.default_rng(11); n = len(R)
-bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1); bm.verts.ensure_lookup_table()
-DIR = np.array([v.co[:] for v in bm.verts]); FACES = [[v.index for v in f.verts] for f in bm.faces]; bm.free()
-def wrinkle(k):
-    o = np.zeros(len(DIR)); off = Vector((k * 7.3, k * 3.1, -k * 5.7))
-    for i, d in enumerate(DIR):
-        v = Vector(d); w = v * 1.5 + off; q = noise.noise_vector(w) * .55
-        a = 1 - abs(noise.noise(v * 2.6 + q * 2 + off)) * 2.2; b = 1 - abs(noise.noise(v * 6 + q * 4 - off)) * 2.2
-        pl = math.cos(13 * math.atan2(d[1], d[0]) + 5 * q.x + k) * max(0, d[2] - .25) ** 1.2 * max(0., 1.02 - d[2]) ** .35
-        o[i] =   .074 * a + .030 * b + .085 * pl + .10 * noise.noise(w)
-    return o - o.mean()
-WR = [wrinkle(k) for k in range(6)]
+Z_ = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sim.npz')); C, R, nb = Z_['C'].astype(float), Z_['R'], int(Z_['nb']); g = np.random.default_rng(11); n = len(R)
+DIR, FACES, WR = Z_['V'].astype(float), Z_['F'].tolist(), Z_['A'].astype(float)
 bags = []
 def rotm(i):
     ax = Vector(g.normal(size=3)).normalized(); return np.array((Matrix.Rotation(g.uniform(0, 1.15), 3, ax) @ Matrix.Rotation(g.uniform(0, 6.28), 3, 'Z')))
@@ -264,9 +254,9 @@ for i in range(n):
     at = me.attributes.new('dir', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', (DIR + i * 3.7).astype('f').ravel())
     m = M_card if carton else BM[g.choice(5, p=[.38, .24, .18, .10, .10])]; o = add(f'bolsa{i}', me, m); Q = rotm(i); d = DIR
     if carton:
-        h = g.uniform(.6, .95, 3); base = (1 / (((np.abs(d) / h) ** 22).sum(1) ** (1 / 22))) * .95; w = WR[i % 6] * .12
+        h = g.uniform(.6, .95, 3); base = (1 / (((np.abs(d) / h) ** 22).sum(1) ** (1 / 22))) * .95; w = WR[i % 8] * .12
     else:
-        sq = 1 + g.uniform(-.1, .12, 3); base = np.linalg.norm(d * sq, axis=1) * 1.30 * (1 + .10 * np.maximum(0, d[:, 2]) ** 6); w = WR[i % 6]
+        sq = 1 + g.uniform(-.1, .12, 3); base = np.linalg.norm(d * sq, axis=1) * 1.30 * (1 + .10 * np.maximum(0, d[:, 2]) ** 6); w = WR[i % 8]
     k = None
     if not carton:
         k2 = kn.copy(); k2.materials.append(m); k = D.objects.new('nudo', k2); COL.objects.link(k); s_ = k.modifiers.new('s', 'SUBSURF'); s_.levels = s_.render_levels = 1

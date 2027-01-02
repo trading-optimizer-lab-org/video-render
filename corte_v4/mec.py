@@ -63,7 +63,7 @@ def simulate(seed=5):
     P, R = np.array(P), np.array(R); n = len(P)
     iu, ju = np.triu_indices(n, 1)
     out = np.zeros((TOTAL, n, 3))
-    def step(pz, ref=None):
+    def step(pz, ref=None, barrido=False):
         P[:, 2] -= .006
         for _ in range(6):
             d = P[ju] - P[iu]; L = np.linalg.norm(d, axis=1) + 1e-9
@@ -78,6 +78,10 @@ def simulate(seed=5):
                     t = b - a; nn = np.array([-t[1], t[0]]) / np.linalg.norm(t)
                     sd = (xz - a) @ nn; inside = (xz[:, 1] >= a[1] - .3) & (xz[:, 1] <= b[1] + .3)
                     xz = xz + np.where(inside & (sd < rr), rr - sd, 0)[:, None] * nn
+                elif i == 0 and barrido:                  # la pala solo empuja por su cara de carga
+                    t = (b - a) / RB; nn = np.array([-t[1], t[0]]); sd = (xz - a) @ nn; al = (xz - a) @ t
+                    k_ = (al > -.02) & (al < RB + .14) & (sd < rr) & (sd > -.45)
+                    xz = xz + np.where(k_, rr - sd, 0)[:, None] * nn
                 else:
                     xz = np.where((LL < rr)[:, None], q + v / LL[:, None] * rr[:, None], xz)
             xz = push_static(xz, R * .8)
@@ -89,15 +93,54 @@ def simulate(seed=5):
     for _ in range(110): step(pose(0))
     ref = P.copy()
     for f in range(TOTAL):
-        for k in range(4): step(pose(f - 1 + (k + 1) / 4), ref)
+        for k in range(4): step(pose(f - 1 + (k + 1) / 4), ref, f > 100)
         out[f] = P
     sm = out.copy()                                   # suavizado temporal corto
     for f in range(TOTAL): sm[f] = out[max(0, f - 2):f + 3].mean(0)
     return sm, R, nb
 
+def icos(n):
+    t = (1 + 5 ** .5) / 2
+    V = [(-1,t,0),(1,t,0),(-1,-t,0),(1,-t,0),(0,-1,t),(0,1,t),(0,-1,-t),(0,1,-t),(t,0,-1),(t,0,1),(-t,0,-1),(-t,0,1)]
+    V = [np.array(v) / np.linalg.norm(v) for v in V]
+    F = [(0,11,5),(0,5,1),(0,1,7),(0,7,10),(0,10,11),(1,5,9),(5,11,4),(11,10,2),(10,7,6),(7,1,8),(3,9,4),(3,4,2),(3,2,6),(3,6,8),(3,8,9),(4,9,5),(2,4,11),(6,2,10),(8,6,7),(9,8,1)]
+    for _ in range(n):
+        C = {}; G = []
+        def mid(i, j):
+            k = (min(i, j), max(i, j))
+            if k not in C: v = V[i] + V[j]; V.append(v / np.linalg.norm(v)); C[k] = len(V) - 1
+            return C[k]
+        for a, b, c in F: x, y, z = mid(a, b), mid(b, c), mid(c, a); G += [(a, x, z), (b, y, x), (c, z, y), (x, y, z)]
+        F = G
+    return np.array(V), np.array(F)
+
+def ruido(p, s):
+    "ruido de gradiente con tabla fija, igual en todas las maquinas"
+    g = np.random.default_rng(s); G = g.normal(size=(4096, 3)); G /= np.linalg.norm(G, axis=1)[:, None]
+    i = np.floor(p).astype(np.int64); f = p - i; u = f ** 3 * (f * (f * 6 - 15) + 10); o = np.zeros(len(p))
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                q = i + [a, b, c]; h = ((q[:, 0] * 73856093) ^ (q[:, 1] * 19349663) ^ (q[:, 2] * 83492791)) & 4095
+                w = (u[:, 0] if a else 1 - u[:, 0]) * (u[:, 1] if b else 1 - u[:, 1]) * (u[:, 2] if c else 1 - u[:, 2])
+                o += w * (G[h] * (f - [a, b, c])).sum(1)
+    return o * 1.5
+
+def arrugas(d, k):
+    w = d * 1.5 + np.array([k * 7.3, k * 3.1, -k * 5.7]); q = np.stack([ruido(w, 3 + j) for j in range(3)], 1) * .55
+    a = 1 - abs(ruido(d * 2.6 + q * 2 + k * 9.1, 7)) * 2.4; b = 1 - abs(ruido(d * 6 + q * 4 - k * 4.7, 8)) * 2.4; c = 1 - abs(ruido(d * 13 + q * 7 + k * 2.3, 9)) * 2.4
+    pl = np.cos(13 * np.arctan2(d[:, 1], d[:, 0]) + 5 * q[:, 0] + k) * np.maximum(0, d[:, 2] - .25) ** 1.2 * np.maximum(0, 1.02 - d[:, 2]) ** .35
+    o = .078 * a + .034 * b + .012 * c + .075 * pl + .10 * ruido(w, 2)
+    return o - o.mean()
+
+def preparar():
+    C, R, nb = simulate(); V, F = icos(6)
+    np.savez_compressed('sim.npz', C=C.astype('f4'), R=R, nb=nb, V=V.astype('f4'), F=F.astype('i4'), A=np.array([arrugas(V, k) for k in range(8)]).astype('f4'))
+    return C, R, nb
+
 if __name__ == '__main__':
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt, time
-    t = time.time(); C, R, nb = simulate(); print('bolsas', len(R), 'tolva', len(R) - nb, 'seg', round(time.time() - t, 1))
+    t = time.time(); C, R, nb = preparar(); print('bolsas', len(R), 'tolva', len(R) - nb, 'seg', round(time.time() - t, 1))
     fs = [0, 30, 60, 94, 115, 135, 150, 180, 239]; fig, ax = plt.subplots(3, 3, figsize=(15, 10))
     arc = np.linspace(np.radians(178), np.radians(330), 60)
     for a, f in zip(ax.flat, fs):

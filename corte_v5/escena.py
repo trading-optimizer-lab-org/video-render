@@ -267,7 +267,7 @@ def bolsas(f, P):
     for i, (o, k) in enumerate(bags):
         p, free = FO.forma(f, i, P, sg); o.data.vertices.foreach_set('co', p.astype('f').ravel()); o.data.update()
         if k:
-            dw, Q = FO.it[i][0], FO.it[i][4]; z = Q @ B([0, 0, 1.]); ip = int(np.argmax(dw @ z)); k.hide_render = free[ip] < .80
+            dw, Q = FO.it[i][0], FO.it[i][4]; z = Q @ B([0, 0, 1.]); ip = int(np.argmax(dw @ z)); k.hide_render = bool(free[ip] < .80)
             k.location = p[ip] - z * .012; k.rotation_euler = Vector(z).to_track_quat('Z', 'Y').to_euler(); k.scale = (R[i] * .58,) * 3
 
 def colocar(f):
